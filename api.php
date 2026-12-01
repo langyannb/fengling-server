@@ -623,6 +623,39 @@ try {
             db()->prepare('DELETE FROM player_cache WHERE qiu_id = ?')->execute([$qiu]);
             json_out(['deleted' => 1]);
 
+        // ============ 客户端上报（游戏内 IL2CPP 读到后回传） ============
+        // 游戏进程里能直接读到球号/头像/排名/段位，客户端查到后 POST 到这里，
+        // 分享库只负责缓存与按球号/用户名查询。
+        case 'player_report': {
+            $key = setting_get('player_report_key', '');
+            $given = (string)($_SERVER['HTTP_X_REPORT_KEY'] ?? param('key', ''));
+            if ($key === '' || !hash_equals($key, $given)) {
+                json_error('上报密钥不正确', 401);
+            }
+            $in = request_body();
+            if (!is_array($in) || !$in) $in = $_POST;
+            $p = player_normalize($in);
+            if ($p === null) json_error('缺少球号');
+            player_cache_store($p);
+            json_out(player_cache_out(player_cache_find($p['qiu_id'])));
+        }
+
+        case 'admin_player_report_key_get':
+            require_admin();
+            $key = setting_get('player_report_key', '');
+            if ($key === '') {
+                $key = bin2hex(random_bytes(16));
+                setting_set('player_report_key', $key);
+            }
+            json_out(['key' => $key]);
+
+        case 'admin_player_report_key_set':
+            require_admin();
+            $key = trim((string)param('key', ''));
+            if (strlen($key) < 16) json_error('密钥至少 16 位');
+            setting_set('player_report_key', $key);
+            json_out(['key' => $key]);
+
         // ============ 用户主页 ============
         case 'user_profile':
             $me = current_user();
@@ -4233,9 +4266,14 @@ function video_cleanup_one(array $row, array &$out): void
 
 
 /** 按球号或用户名找缓存：先精确球号，再用户名 */
+/** 按球球号 / uid / 用户名找缓存 */
 function player_cache_find(string $query): ?array
 {
     $st = db()->prepare('SELECT * FROM player_cache WHERE qiu_id = ? LIMIT 1');
+    $st->execute([$query]);
+    $row = $st->fetch();
+    if ($row) return $row;
+    $st = db()->prepare('SELECT * FROM player_cache WHERE rank_text = ? LIMIT 1');
     $st->execute([$query]);
     $row = $st->fetch();
     if ($row) return $row;
@@ -4251,10 +4289,10 @@ function player_cache_out(array $row): array
     $record = $row['record_json'] ? json_decode($row['record_json'], true) : [];
     return [
         'qiu_id'     => (string)$row['qiu_id'],
+        'uid'        => (string)$row['rank_text'],
         'username'   => (string)$row['username'],
         'avatar'     => (string)$row['avatar'],
         'rank'       => (int)$row['rank_no'],
-        'rank_text'  => (string)$row['rank_text'],
         'level'      => (string)$row['level'],
         'max_level'  => (string)$row['max_level'],
         'record'     => is_array($record) ? $record : [],
@@ -4271,7 +4309,8 @@ function player_normalize(array $in): ?array
     $username = $in['username'] ?? $in['nickname'] ?? $in['name'] ?? '';
     $avatar = $in['avatar'] ?? $in['head'] ?? $in['head_url'] ?? $in['avatar_url'] ?? '';
     $rank = $in['rank'] ?? $in['rank_no'] ?? $in['ranking'] ?? 0;
-    $rankText = $in['rank_text'] ?? $in['rank_name'] ?? $rank;
+    // uid 是账号 ID（每个赛季都稳定），球球号是展示用的 QQId。
+    $rankText = $in['uid'] ?? $in['rank_text'] ?? '';
     $level = $in['level'] ?? $in['duanwei'] ?? '';
     $maxLevel = $in['max_level'] ?? $in['max_duanwei'] ?? '';
     $record = $in['record'] ?? $in['records'] ?? $in['zhanji'] ?? [];

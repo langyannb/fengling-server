@@ -65,8 +65,8 @@ Web 端仅为管理后台，用于维护软件/分类/网盘推广链接和查�
 | qiu_id | `_QQId` | string | 球球号 |
 | username | `_Account` | string | 昵称 |
 | avatar | `_NewIcon` | string | 头像文件名 |
+| uid | `_Id` | uint64 | 账号 ID（每个赛季稳定，局内很有效） |
 | rank | `_MaxRank` | uint | 排名 |
-| rank_text | `_Id` | uint64 | 账号 ID（界面上展示的那串数字） |
 | level | `_Level` | uint | 当前段位等级 |
 | max_level | `_MaxLevel` | uint | 最高段位等级 |
 | record.play_num | `_PlayNum` | uint | 场次 |
