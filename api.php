@@ -572,7 +572,7 @@ try {
             $fresh = player_fetch_upstream($query);
             if ($fresh === null) {
                 if ($row) json_out(player_cache_out($row), 0, 'cached', 60);
-                json_error('查询服务暂不可用，请稍后再试');
+                json_error('还没有这个账号的数据，等游戏内上报后再查');
             }
             player_cache_store($fresh);
             json_out(player_cache_out($fresh));
