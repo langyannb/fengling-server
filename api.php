@@ -596,6 +596,33 @@ try {
             setting_set('player_api', json_encode($cfg, JSON_UNESCAPED_UNICODE));
             json_out(['config' => $cfg]);
 
+        // 管理员：手动写入一条玩家数据（上游还没接时的兜底）
+        case 'admin_player_cache_set':
+            require_admin();
+            $data = [
+                'qiu_id'    => trim((string)param('qiu_id', '')),
+                'username'  => trim((string)param('username', '')),
+                'avatar'    => trim((string)param('avatar', '')),
+                'rank'      => (int)param('rank', 0),
+                'rank_text' => trim((string)param('rank_text', '')),
+                'level'     => trim((string)param('level', '')),
+                'max_level' => trim((string)param('max_level', '')),
+                'record'    => param('record', []),
+                'raw'       => [],
+            ];
+            if ($data['qiu_id'] === '') json_error('缺少 qiu_id');
+            if (!is_array($data['record'])) $data['record'] = [];
+            player_cache_store($data);
+            $row = player_cache_find($data['qiu_id']);
+            json_out(player_cache_out($row));
+
+        case 'admin_player_cache_delete':
+            require_admin();
+            $qiu = trim((string)param('qiu_id', ''));
+            if ($qiu === '') json_error('缺少 qiu_id');
+            db()->prepare('DELETE FROM player_cache WHERE qiu_id = ?')->execute([$qiu]);
+            json_out(['deleted' => 1]);
+
         // ============ 用户主页 ============
         case 'user_profile':
             $me = current_user();
