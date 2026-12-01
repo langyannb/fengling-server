@@ -45,3 +45,36 @@ Web 端仅为管理后台，用于维护软件/分类/网盘推广链接和查�
 2. 导入 `schema.sql`
 3. 站点目录放本项目文件, PHP 8.5 + Nginx
 4. 数据库配置改 `config.php`
+
+## 球球号查询（player_query / player_report）
+
+游戏内数据由客户端（Devour）在游戏进程里用 IL2CPP 读取后上报，服务端只做缓存与查询。
+
+| action | 方法 | 说明 | 鉴权 |
+|--------|------|------|------|
+| player_query | GET/POST | 按球球号或用户名查 | - |
+| player_report | POST | 客户端上报一条玩家数据 | `X-Report-Key` |
+| admin_player_api_get / admin_player_api_set | GET/POST | 配置查询上游（可选） | admin token |
+| admin_player_cache_set / admin_player_cache_delete | POST | 手动写入/删除 | admin token |
+| admin_player_report_key_get / admin_player_report_key_set | GET/POST | 上报密钥 | admin token |
+
+### 客户端上报字段（usercmd.RetDetailInfo）
+
+| 输出字段 | 游戏字段（RetDetailInfo） | 类型 | 说明 |
+|---|---|---|---|
+| qiu_id | `_QQId` | string | 球球号 |
+| username | `_Account` | string | 昵称 |
+| avatar | `_NewIcon` | string | 头像文件名 |
+| rank | `_MaxRank` | uint | 排名 |
+| rank_text | `_Id` | uint64 | 账号 ID（界面上展示的那串数字） |
+| level | `_Level` | uint | 当前段位等级 |
+| max_level | `_MaxLevel` | uint | 最高段位等级 |
+| record.play_num | `_PlayNum` | uint | 场次 |
+| record.kill_num | `_KillNum` | uint | 击杀 |
+| record.mvp_num | `_MvpNum` | uint | MVP |
+| record.first_num | `_FirstNum` | uint | 第一名次数 |
+| record.eat_num | `_EatNum` | uint | 吃掉数 |
+| record.max_weight | `_MaxWeight` | uint64 | 最高体重 |
+| record.follow_num / fans_num | `_FollowNum` / `_FansNum` | uint | 关注/粉丝 |
+
+读取路径：`UINetData.get_Instance()` → `mSelfPlayerDetailInfo`（别人的资料在 `_playerDetailInfo`）。
