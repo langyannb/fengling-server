@@ -38,15 +38,15 @@ $action = $_GET['action'] ?? '';
 
 
 // ============ 雨云对象存储 (S3 兼容) ============
-define('S3_ENDPOINT', 'https://cn-nb1.rains3.com');
-define('S3_BUCKET', 'fenglin');
-define('S3_REGION', 'cn-nb1');
-define('S3_ACCESS_KEY', 'qLvix4DJFzd4DS1n');
-define('S3_SECRET_KEY', 'ENhWei361GTC752TsoayUlhcb7svyn');
+define("S3_ENDPOINT", "https://cn-nb2.rains3.com");
+define("S3_BUCKET", "fengling");
+define("S3_REGION", "cn-nb2");
+define("S3_ACCESS_KEY", "C415WSHZACFR2FEU0HYT");
+define("S3_SECRET_KEY", "XGAT5v18JI0KRWNXgAmcAVSti9OSxa27BXec77Pi");
 // 图形验证码使用的 TrueType 字体 (找不到时自动退回内置字体)
 if (!defined('CAPTCHA_FONT')) define('CAPTCHA_FONT', '/usr/share/fonts/truetype/lato/Lato-Bold.ttf');
 
-define('S3_PUBLIC_URL', 'https://fenglin.cn-nb1.rains3.com'); // 公共读地址
+define('S3_PUBLIC_URL', 'https://fengling.cn-nb2.rains3.com'); // 公共读地址
 
 /** HMAC-SHA256 辅助 */
 function s3_hmac(string $key, string $msg): string {
@@ -555,6 +555,107 @@ try {
             json_out(['user' => user_public($st->fetch())]);
 
         // ============ 社交群组 ============
+        // ============ 球球号查询 ============
+        // 输入球球号或用户名，返回排名/头像/段位/最高段位/战绩。
+        // 上游接口由 admin_player_api 配置，没配时只返回缓存。
+        case 'player_query': {
+            $query = trim((string)param('query', ''));
+            if ($query === '') json_error('请输入球球号或用户名');
+            if (mb_strlen($query) > 40) json_error('查询内容过长');
+            $maxAge = (int)param('max_age', 600);
+            if ($maxAge < 60) $maxAge = 60;
+            if ($maxAge > 86400) $maxAge = 86400;
+            $row = player_cache_find($query);
+            if ($row && (time() - strtotime($row['updated_at']) <= $maxAge)) {
+                json_out(player_cache_out($row), 0, 'ok', 60);
+            }
+            $fresh = player_fetch_upstream($query);
+            if ($fresh === null) {
+                if ($row) json_out(player_cache_out($row), 0, 'cached', 60);
+                json_error('还没有这个账号的数据，等游戏内上报后再查');
+            }
+            player_cache_store($fresh);
+            json_out(player_cache_out($fresh));
+        }
+
+        // 管理员：读取 / 设置查询上游接口
+        case 'admin_player_api_get':
+            require_admin();
+            $cfg = json_decode(setting_get('player_api', ''), true);
+            json_out(['config' => is_array($cfg) ? $cfg : (object)[]]);
+
+        case 'admin_player_api_set':
+            require_admin();
+            $url = trim((string)param('url', ''));
+            if ($url !== '' && !preg_match('#^https?://#i', $url)) {
+                json_error('URL 必须以 http(s):// 开头');
+            }
+            $headers = param('headers', []);
+            if (!is_array($headers)) $headers = [];
+            $cfg = ['url' => $url, 'headers' => $headers];
+            setting_set('player_api', json_encode($cfg, JSON_UNESCAPED_UNICODE));
+            json_out(['config' => $cfg]);
+
+        // 管理员：手动写入一条玩家数据（上游还没接时的兜底）
+        case 'admin_player_cache_set':
+            require_admin();
+            $data = [
+                'qiu_id'    => trim((string)param('qiu_id', '')),
+                'username'  => trim((string)param('username', '')),
+                'avatar'    => trim((string)param('avatar', '')),
+                'rank'      => (int)param('rank', 0),
+                'rank_text' => trim((string)param('rank_text', '')),
+                'level'     => trim((string)param('level', '')),
+                'max_level' => trim((string)param('max_level', '')),
+                'record'    => param('record', []),
+                'raw'       => [],
+            ];
+            if ($data['qiu_id'] === '') json_error('缺少 qiu_id');
+            if (!is_array($data['record'])) $data['record'] = [];
+            player_cache_store($data);
+            $row = player_cache_find($data['qiu_id']);
+            json_out(player_cache_out($row));
+
+        case 'admin_player_cache_delete':
+            require_admin();
+            $qiu = trim((string)param('qiu_id', ''));
+            if ($qiu === '') json_error('缺少 qiu_id');
+            db()->prepare('DELETE FROM player_cache WHERE qiu_id = ?')->execute([$qiu]);
+            json_out(['deleted' => 1]);
+
+        // ============ 客户端上报（游戏内 IL2CPP 读到后回传） ============
+        // 游戏进程里能直接读到球号/头像/排名/段位，客户端查到后 POST 到这里，
+        // 分享库只负责缓存与按球号/用户名查询。
+        case 'player_report': {
+            $key = setting_get('player_report_key', '');
+            $given = (string)($_SERVER['HTTP_X_REPORT_KEY'] ?? param('key', ''));
+            if ($key === '' || !hash_equals($key, $given)) {
+                json_error('上报密钥不正确', 401);
+            }
+            $in = request_body();
+            if (!is_array($in) || !$in) $in = $_POST;
+            $p = player_normalize($in);
+            if ($p === null) json_error('缺少球号');
+            player_cache_store($p);
+            json_out(player_cache_out(player_cache_find($p['qiu_id'])));
+        }
+
+        case 'admin_player_report_key_get':
+            require_admin();
+            $key = setting_get('player_report_key', '');
+            if ($key === '') {
+                $key = bin2hex(random_bytes(16));
+                setting_set('player_report_key', $key);
+            }
+            json_out(['key' => $key]);
+
+        case 'admin_player_report_key_set':
+            require_admin();
+            $key = trim((string)param('key', ''));
+            if (strlen($key) < 16) json_error('密钥至少 16 位');
+            setting_set('player_report_key', $key);
+            json_out(['key' => $key]);
+
         // ============ 用户主页 ============
         case 'user_profile':
             $me = current_user();
@@ -4161,6 +4262,111 @@ function video_cleanup_one(array $row, array &$out): void
     }
     $out['deleted']++;
     $out['freed_bytes'] += (int)$row['size'];
+}
+
+
+/** 按球号或用户名找缓存：先精确球号，再用户名 */
+/** 按球球号 / uid / 用户名找缓存 */
+function player_cache_find(string $query): ?array
+{
+    $st = db()->prepare('SELECT * FROM player_cache WHERE qiu_id = ? LIMIT 1');
+    $st->execute([$query]);
+    $row = $st->fetch();
+    if ($row) return $row;
+    $st = db()->prepare('SELECT * FROM player_cache WHERE rank_text = ? LIMIT 1');
+    $st->execute([$query]);
+    $row = $st->fetch();
+    if ($row) return $row;
+    $st = db()->prepare('SELECT * FROM player_cache WHERE username = ? ORDER BY updated_at DESC LIMIT 1');
+    $st->execute([$query]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/** 缓存行 -> 接口输出 */
+function player_cache_out(array $row): array
+{
+    $record = $row['record_json'] ? json_decode($row['record_json'], true) : [];
+    return [
+        'qiu_id'     => (string)$row['qiu_id'],
+        'uid'        => (string)$row['rank_text'],
+        'username'   => (string)$row['username'],
+        'avatar'     => (string)$row['avatar'],
+        'rank'       => (int)$row['rank_no'],
+        'level'      => (string)$row['level'],
+        'max_level'  => (string)$row['max_level'],
+        'record'     => is_array($record) ? $record : [],
+        'updated_at' => (string)$row['updated_at'],
+    ];
+}
+
+/** 归一化上游返回：不同接口字段名不一样，只认常见的几种写法 */
+function player_normalize(array $in): ?array
+{
+    $qiu = $in['qiu_id'] ?? $in['uid'] ?? $in['id'] ?? $in['player_id'] ?? '';
+    $qiu = is_scalar($qiu) ? trim((string)$qiu) : '';
+    if ($qiu === '') return null;
+    $username = $in['username'] ?? $in['nickname'] ?? $in['name'] ?? '';
+    $avatar = $in['avatar'] ?? $in['head'] ?? $in['head_url'] ?? $in['avatar_url'] ?? '';
+    $rank = $in['rank'] ?? $in['rank_no'] ?? $in['ranking'] ?? 0;
+    // uid 是账号 ID（每个赛季都稳定），球球号是展示用的 QQId。
+    $rankText = $in['uid'] ?? $in['rank_text'] ?? '';
+    $level = $in['level'] ?? $in['duanwei'] ?? '';
+    $maxLevel = $in['max_level'] ?? $in['max_duanwei'] ?? '';
+    $record = $in['record'] ?? $in['records'] ?? $in['zhanji'] ?? [];
+    $clip = static function ($v, int $n): string {
+        return substr(is_scalar($v) ? (string)$v : '', 0, $n);
+    };
+    return [
+        'qiu_id'    => $clip($qiu, 40),
+        'username'  => $clip($username, 80),
+        'avatar'    => $clip($avatar, 255),
+        'rank'      => (int)(is_numeric($rank) ? $rank : 0),
+        'rank_text' => $clip($rankText, 60),
+        'level'     => $clip($level, 60),
+        'max_level' => $clip($maxLevel, 60),
+        'record'    => is_array($record) ? $record : [],
+        'raw'       => $in,
+    ];
+}
+
+/** 调上游查询；没配置或失败返回 null */
+function player_fetch_upstream(string $query): ?array
+{
+    $cfg = json_decode(setting_get('player_api', ''), true);
+    $url = is_array($cfg) ? trim((string)($cfg['url'] ?? '')) : '';
+    if ($url === '') return null;
+    $url = str_replace('{query}', rawurlencode($query), $url);
+    $headers = "User-Agent: FenglingShare/1.0\r\nAccept: application/json\r\n";
+    if (is_array($cfg) && !empty($cfg['headers']) && is_array($cfg['headers'])) {
+        foreach ($cfg['headers'] as $k => $v) {
+            $headers .= $k . ': ' . $v . "\r\n";
+        }
+    }
+    $ctx = stream_context_create(['http' => ['timeout' => 6, 'header' => $headers]]);
+    $raw = @file_get_contents($url, false, $ctx);
+    if (!is_string($raw) || $raw === '') return null;
+    $json = json_decode($raw, true);
+    if (!is_array($json)) return null;
+    return player_normalize($json);
+}
+
+/** 写缓存（按球号 upsert） */
+function player_cache_store(array $p): void
+{
+    db()->prepare('INSERT INTO player_cache
+        (qiu_id, username, avatar, rank_no, rank_text, level, max_level, record_json, raw_json, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE
+        username = VALUES(username), avatar = VALUES(avatar), rank_no = VALUES(rank_no),
+        rank_text = VALUES(rank_text), level = VALUES(level), max_level = VALUES(max_level),
+        record_json = VALUES(record_json), raw_json = VALUES(raw_json), updated_at = NOW()')
+        ->execute([
+            $p['qiu_id'], $p['username'], $p['avatar'], $p['rank'], $p['rank_text'],
+            $p['level'], $p['max_level'],
+            json_encode($p['record'], JSON_UNESCAPED_UNICODE),
+            json_encode($p['raw'], JSON_UNESCAPED_UNICODE),
+        ]);
 }
 
 function setting_get(string $key, string $default = ''): string
