@@ -44,7 +44,13 @@ define("S3_REGION", "cn-nb2");
 define("S3_ACCESS_KEY", "C415WSHZACFR2FEU0HYT");
 define("S3_SECRET_KEY", "XGAT5v18JI0KRWNXgAmcAVSti9OSxa27BXec77Pi");
 // 图形验证码使用的 TrueType 字体 (找不到时自动退回内置字体)
-if (!defined('CAPTCHA_FONT')) define('CAPTCHA_FONT', '/usr/share/fonts/truetype/lato/Lato-Bold.ttf');
+if (!defined('CAPTCHA_FONT')) {
+    foreach (['/usr/share/fonts/truetype/lato/Lato-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'] as $__font) {
+        if (is_file($__font)) { define('CAPTCHA_FONT', $__font); break; }
+    }
+    if (!defined('CAPTCHA_FONT')) define('CAPTCHA_FONT', '/usr/share/fonts/truetype/lato/Lato-Bold.ttf');
+    unset($__font);
+}
 
 define('S3_PUBLIC_URL', 'https://fengling.cn-nb2.rains3.com'); // 公共读地址
 
@@ -3567,29 +3573,32 @@ function captcha_image(string $code): string
 {
     // 2026-10-04 用户反馈「验证码太小看不清」: 由 132x46 放大到 280x100,
     // 并用 TrueType 字体 (34px) 绘制字符, 手机上可清晰辨认。
-    $w = 280;
-    $h = 100;
+    // captcha.php 定义 CAPTCHA_IMAGE_SCALE=2 出 560x200 大图 (客户端 3x 屏);
+    // 几何参数只有 280x100 一套, 全部按 scale 放大, 尺寸分支不影响小图。
+    $scale = defined('CAPTCHA_IMAGE_SCALE') ? max(1, (int)CAPTCHA_IMAGE_SCALE) : 1;
+    $w = 280 * $scale;
+    $h = 100 * $scale;
     $im = imagecreatetruecolor($w, $h);
     $bg = imagecolorallocate($im, 246, 247, 251);
     imagefilledrectangle($im, 0, 0, $w, $h, $bg);
     // 干扰曲线 (浅色, 不遮挡字符)
     for ($i = 0; $i < 5; $i++) {
         $c = imagecolorallocate($im, random_int(200, 232), random_int(200, 232), random_int(215, 245));
-        imagearc($im, random_int(0, $w), random_int(0, $h), random_int(80, 240), random_int(50, 130), 0, 360, $c);
+        imagearc($im, random_int(0, $w), random_int(0, $h), random_int(80, 240) * $scale, random_int(50, 130) * $scale, 0, 360, $c);
     }
-    for ($i = 0; $i < 140; $i++) {
+    for ($i = 0; $i < 140 * $scale; $i++) {
         $c = imagecolorallocate($im, random_int(170, 235), random_int(170, 235), random_int(170, 235));
         imagesetpixel($im, random_int(0, $w - 1), random_int(0, $h - 1), $c);
     }
     $len = max(1, strlen($code));
-    $step = (int)(($w - 56) / $len);
+    $step = (int)(($w - 56 * $scale) / $len);
     for ($i = 0; $i < $len; $i++) {
         // 深色字符, 与浅色背景/干扰形成强对比
         $c = imagecolorallocate($im, random_int(15, 80), random_int(15, 80), random_int(105, 185));
-        $x = 26 + $i * $step;
-        $y = random_int(62, 76);
+        $x = 26 * $scale + $i * $step;
+        $y = random_int(62 * $scale, 76 * $scale);
         if (function_exists('imagettftext') && is_file(CAPTCHA_FONT)) {
-            imagettftext($im, 34, random_int(-12, 12), $x, $y, $c, CAPTCHA_FONT, $code[$i]);
+            imagettftext($im, 34 * $scale, random_int(-12, 12), $x, $y, $c, CAPTCHA_FONT, $code[$i]);
         } else {
             // 兜底: 无 TTF 时用内置字体并整体放大两倍
             imagestring($im, 5, (int)($x / 2), (int)($y / 2), $code[$i], $c);

@@ -172,3 +172,56 @@ UPDATE apps SET release_date = DATE(created_at) WHERE release_date IS NULL;
 -- ②旧规则下「新」的软件 (发布日期在 3 天内) → 转成 new_until = now+3天, 保持线上连续, 到期自动消失
 UPDATE apps SET new_until = DATE_ADD(NOW(), INTERVAL 3 DAY)
 WHERE new_until IS NULL AND release_date IS NOT NULL AND release_date >= DATE_SUB(CURDATE(), INTERVAL 2 DAY);
+
+-- ============ 运行时依赖表 (旧库早已存在, 新库必须补建) ============
+-- 缺 sessions 会让登录后的 current_user() 直接 500; 缺 ws_client_msgs 会让 fengling-ws 轮询报错。
+
+-- 登录会话 (多设备 token; api.php 与 fengling-ws 都查这张表)
+CREATE TABLE IF NOT EXISTS `sessions` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  `token` VARCHAR(64) NOT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY `idx_token` (`token`),
+  KEY `idx_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- WS 发送幂等映射 (client_msg_id -> 已落库消息 id)
+CREATE TABLE IF NOT EXISTS `ws_client_msgs` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  `client_msg_id` VARCHAR(64) NOT NULL,
+  `msg_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `conv_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `group_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_user_client` (`user_id`, `client_msg_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 投稿人名单 (公开接口 contributors 与后台投稿管理)
+CREATE TABLE IF NOT EXISTS `contributors` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `qq` VARCHAR(20) NOT NULL DEFAULT '',
+  `name` VARCHAR(50) NOT NULL DEFAULT '',
+  `bio` VARCHAR(255) NOT NULL DEFAULT '',
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_qq` (`qq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 球球号查询缓存 (player_query / admin_player_cache_*)
+-- 字段与 origin/main 的 tools/install_player_cache.php 保持一致, 避免两边建表漂移
+CREATE TABLE IF NOT EXISTS `player_cache` (
+  `qiu_id` VARCHAR(40) NOT NULL COMMENT '球球号',
+  `username` VARCHAR(80) NOT NULL DEFAULT '' COMMENT '游戏昵称',
+  `avatar` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '头像 URL',
+  `rank_no` BIGINT NOT NULL DEFAULT 0 COMMENT '排名',
+  `rank_text` VARCHAR(60) NOT NULL DEFAULT '' COMMENT '排名文字(如 1324171794)',
+  `level` VARCHAR(60) NOT NULL DEFAULT '' COMMENT '当前段位',
+  `max_level` VARCHAR(60) NOT NULL DEFAULT '' COMMENT '最高段位',
+  `record_json` MEDIUMTEXT NULL COMMENT '战绩(JSON)',
+  `raw_json` MEDIUMTEXT NULL COMMENT '上游原始返回(JSON)',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`qiu_id`),
+  KEY `idx_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

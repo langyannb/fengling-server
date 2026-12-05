@@ -1,6 +1,6 @@
 [Unit]
 Description=Fengling Share WebSocket gateway
-After=network.target mysql.service
+After=network.target mariadb.service
 
 [Service]
 Type=simple
