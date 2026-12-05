@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#165DFF" />
+<title>球球号查询</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --text: #1d2129;
+    --muted: #86909c;
+    --line: #e5e8ef;
+    --primary: #165DFF;
+    --primary-weak: #e8efff;
+    --ok: #00b42a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    padding: 28px 16px 60px;
+  }
+  .wrap { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: 0.5px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  .search {
+    display: flex; gap: 10px; background: var(--card); border-radius: 14px;
+    padding: 8px; box-shadow: 0 2px 10px rgba(22, 93, 255, 0.06);
+    border: 1px solid var(--line);
+  }
+  .search input {
+    flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px;
+    padding: 10px 8px; color: var(--text);
+  }
+  .search input::placeholder { color: #b6bcc8; }
+  .search button {
+    border: 0; border-radius: 10px; background: var(--primary); color: #fff;
+    font-size: 15px; padding: 0 20px; font-weight: 600; cursor: pointer;
+  }
+  .search button:disabled { opacity: 0.5; }
+  .hint { font-size: 12px; color: var(--muted); margin: 10px 4px 0; }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 18px;
+    margin-top: 18px; border: 1px solid var(--line);
+    box-shadow: 0 2px 10px rgba(22, 93, 255, 0.05);
+  }
+  .profile { display: flex; gap: 14px; align-items: center; }
+  .avatar {
+    width: 66px; height: 66px; border-radius: 50%; flex: none;
+    background: var(--primary-weak); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 700; overflow: hidden;
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .who { min-width: 0; }
+  .name { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ids { color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.7; }
+  .ids b { color: var(--text); font-weight: 600; }
+  .tier { display: flex; gap: 10px; margin-top: 16px; }
+  .tier .box {
+    flex: 1; background: #f7f8fa; border-radius: 12px; padding: 10px 12px;
+  }
+  .tier .k { font-size: 11px; color: var(--muted); }
+  .tier .v { font-size: 17px; font-weight: 700; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 16px; }
+  .grid .cell {
+    background: #f7f8fa; border-radius: 12px; padding: 10px 12px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .grid .k { font-size: 12px; color: var(--muted); }
+  .grid .v { font-size: 15px; font-weight: 700; }
+  .empty, .error { margin-top: 18px; text-align: center; color: var(--muted); font-size: 14px; }
+  .error { color: #f53f3f; }
+  .foot { margin-top: 26px; text-align: center; color: #b6bcc8; font-size: 11px; }
+  .badge {
+    display: inline-block; font-size: 11px; color: var(--ok);
+    background: #e8ffea; border-radius: 999px; padding: 2px 8px; margin-left: 6px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>球球号查询</h1>
+  <p class="sub">输入球球号、UID 或用户名</p>
+
+  <form class="search" id="form">
+    <input id="q" autocomplete="off" placeholder="例如 51221547 / by浪颜" />
+    <button id="btn" type="submit">查询</button>
+  </form>
+  <p class="hint">数据来自游戏内上报，10 分钟内走缓存。</p>
+
+  <div id="out"></div>
+  <p class="foot">风铃分享库 · 球球号查询</p>
+</div>
+
+<script>
+const out = document.getElementById('out');
+const input = document.getElementById('q');
+const btn = document.getElementById('btn');
+const form = document.getElementById('form');
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function card(d) {
+  const initial = (d.username || d.qiu_id || '?').slice(0, 1);
+  const avatar = d.avatar
+    ? `<img src="${esc(d.avatar)}" alt="" onerror="this.remove()">`
+    : '';
+  const rec = d.record || {};
+  const cells = [
+    ['场次', rec.play_num], ['击杀', rec.kill_num],
+    ['MVP', rec.mvp_num], ['第一名', rec.first_num],
+    ['吃掉', rec.eat_num], ['最高体重', rec.max_weight],
+    ['关注', rec.follow_num], ['粉丝', rec.fans_num],
+  ].filter(x => x[1] !== undefined && x[1] !== null && x[1] !== '');
+
+  return `
+  <div class="card">
+    <div class="profile">
+      <div class="avatar">${avatar}${avatar ? '' : esc(initial)}</div>
+      <div class="who">
+        <div class="name">${esc(d.username || '未命名')}</div>
+        <div class="ids">
+          球球号 <b>${esc(d.qiu_id || '-')}</b><br>
+          UID <b>${esc(d.uid || '-')}</b>
+        </div>
+      </div>
+    </div>
+    <div class="tier">
+      <div class="box"><div class="k">段位</div><div class="v">${esc(d.level || '-')}</div></div>
+      <div class="box"><div class="k">最高段位</div><div class="v">${esc(d.max_level || '-')}</div></div>
+      <div class="box"><div class="k">排名</div><div class="v">${esc(d.rank || '-')}</div></div>
+    </div>
+    ${cells.length ? `<div class="grid">${cells.map(([k, v]) =>
+      `<div class="cell"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`
+    ).join('')}</div>` : ''}
+  </div>`;
+}
+
+async function query(text) {
+  const q = (text !== undefined ? String(text) : input.value).trim();
+  if (!q) { input.focus(); return; }
+  btn.disabled = true;
+  out.innerHTML = '<p class="empty">查询中…</p>';
+  try {
+    const res = await fetch('/api.php?action=player_query&query=' + encodeURIComponent(q), {
+      headers: { 'Accept': 'application/json' }
+    });
+    const body = await res.json();
+    if (body.code !== 0) {
+      out.innerHTML = `<p class="error">${esc(body.msg || '查询失败')}</p>`;
+    } else {
+      out.innerHTML = card(body.data);
+    }
+  } catch (e) {
+    out.innerHTML = '<p class="error">网络错误，请稍后再试</p>';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+form.addEventListener('submit', e => { e.preventDefault(); query(input.value); });
+const preset = new URLSearchParams(location.search).get('q');
+if (preset) { input.value = preset; query(preset); }
+</script>
+</body>
+</html>
