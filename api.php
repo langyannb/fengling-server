@@ -38,21 +38,52 @@ $action = $_GET['action'] ?? '';
 
 
 // ============ 雨云对象存储 (S3 兼容) ============
-define("S3_ENDPOINT", "https://cn-nb2.rains3.com");
-define("S3_BUCKET", "fengling");
-define("S3_REGION", "cn-nb2");
-define("S3_ACCESS_KEY", "C415WSHZACFR2FEU0HYT");
-define("S3_SECRET_KEY", "XGAT5v18JI0KRWNXgAmcAVSti9OSxa27BXec77Pi");
-// 图形验证码使用的 TrueType 字体 (找不到时自动退回内置字体)
-if (!defined('CAPTCHA_FONT')) {
-    foreach (['/usr/share/fonts/truetype/lato/Lato-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'] as $__font) {
-        if (is_file($__font)) { define('CAPTCHA_FONT', $__font); break; }
+// 真实配置只放 config.php (已 gitignore), 仓库内不保存任何密钥。
+// 缺失时兜底为空串而不是 fatal: 启动记一条 error_log, 上传接口由 s3_require_config() 明确报错。
+if (!defined('S3_ENDPOINT'))   define('S3_ENDPOINT', '');
+if (!defined('S3_BUCKET'))     define('S3_BUCKET', '');
+if (!defined('S3_REGION'))     define('S3_REGION', '');
+if (!defined('S3_ACCESS_KEY')) define('S3_ACCESS_KEY', '');
+if (!defined('S3_SECRET_KEY')) define('S3_SECRET_KEY', '');
+if (!defined('S3_PUBLIC_URL')) define('S3_PUBLIC_URL', ''); // 公共读地址
+
+/** S3 配置缺失项 (空数组 = 配置完整) */
+function s3_missing_config(): array {
+    $miss = [];
+    foreach (['S3_ENDPOINT', 'S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_PUBLIC_URL'] as $k) {
+        if (trim((string)constant($k)) === '') $miss[] = $k;
     }
-    if (!defined('CAPTCHA_FONT')) define('CAPTCHA_FONT', '/usr/share/fonts/truetype/lato/Lato-Bold.ttf');
-    unset($__font);
+    return $miss;
 }
 
-define('S3_PUBLIC_URL', 'https://fengling.cn-nb2.rains3.com'); // 公共读地址
+/** 上传入口的配置守卫: 缺配置时明确报错, 不让上传静默失败或写坏数据 */
+function s3_require_config(): void {
+    $miss = s3_missing_config();
+    if ($miss) json_error('对象存储未配置 (' . implode(', ', $miss) . '), 请联系管理员补齐 config.php', 500);
+}
+
+$__s3miss = s3_missing_config();
+if ($__s3miss) error_log('[s3] 配置缺失: ' . implode(', ', $__s3miss) . ' (请在 config.php 补齐)');
+unset($__s3miss);
+
+// 图形验证码字体: 不同发行版字体路径不同, 逐个探测; 全都没有时退回 GD 内置字体
+if (!defined('CAPTCHA_FONT')) {
+    $__font = '';
+    foreach ([
+        '/usr/share/fonts/truetype/lato/Lato-Bold.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
+        '/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
+    ] as $__cand) {
+        if (is_file($__cand)) { $__font = $__cand; break; }
+    }
+    define('CAPTCHA_FONT', $__font);
+    unset($__cand);
+}
+unset($__font);
 
 /** HMAC-SHA256 辅助 */
 function s3_hmac(string $key, string $msg): string {
@@ -183,6 +214,11 @@ function compress_image(string $data, string $ext, int $maxWidth = 1600, int $qu
     $out = ob_get_clean();
     @imagedestroy($img);
     return $out ?: $data;
+}
+
+// 上传类接口先确认 S3 配置齐全: 缺失时返回明确错误, 而不是把坏数据写进去
+if (in_array($action, ['user_avatar', 'social_image_upload', 'social_video_upload', 'upload', 'upload_apk', 'uc_import'], true)) {
+    s3_require_config();
 }
 
 try {
@@ -1283,15 +1319,21 @@ try {
                 . implode(', ', array_fill(0, count($scols), '?')) . ')')->execute($svals);
             $mid = (int)db()->lastInsertId();
             if ($atAll) {
-                $st = db()->prepare('SELECT id FROM users WHERE is_active = 1 AND id <> ?');
-                $st->execute([(int)$me['id']]);
+                // P0: 只提醒群成员 (原先发给全站 active 用户 = 把群名/内容推给非成员)
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id <> ?');
+                $st->execute([$gid, (int)$me['id']]);
                 foreach ($st->fetchAll() as $t) {
                     notify_push((int)$t['id'], '「' . $g['name'] . '」有人 @了所有人', $notifyText, 'social');
                 }
             } elseif ($at) {
                 $in = implode(',', array_fill(0, count($at), '?'));
-                $st = db()->prepare('SELECT id FROM users WHERE id IN (' . $in . ') AND is_active = 1');
-                $st->execute($at);
+                // P0: @ 的对象必须是群成员, 否则等于把消息内容推给非成员
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id IN (' . $in . ')');
+                $st->execute(array_merge([$gid], $at));
                 foreach ($st->fetchAll() as $t) {
                     // link 里带上群 id 与消息 id, 客户端点通知能直接跳进群并定位到这条消息
                     notify_push((int)$t['id'], '有人在「' . $g['name'] . '」@了你', $notifyText, 'social', 'msg:' . $gid . ':' . $mid);
@@ -1306,8 +1348,11 @@ try {
                 $mutedIds = mute_user_ids($gid);
                 $senderName = (string)(($me['nickname'] ?? '') !== '' ? $me['nickname'] : ($me['username'] ?? ''));
                 $brief = $content !== '' ? mb_substr($content, 0, 60) : ($video !== '' ? '[视频]' : '[图片]');
-                $st = db()->prepare('SELECT id FROM users WHERE is_active = 1 AND id <> ?');
-                $st->execute([(int)$me['id']]);
+                // P0: 普通新消息提醒也只发群成员 (原先发给全站 active 用户)
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id <> ?');
+                $st->execute([$gid, (int)$me['id']]);
                 foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
                     $uid = (int)$uid;
                     if (isset($atSet[$uid])) continue;
@@ -1349,10 +1394,12 @@ try {
             $notice = trim((string)param('notice', ''));
             if (mb_strlen($notice) > 500) json_error('公告不能超过 500 个字');
             db()->prepare('UPDATE social_groups SET notice = ? WHERE id = ?')->execute([$notice, $gid]);
-            // 公告是重要信息, 开了免打扰也提醒 (和 QQ 一样)
+            // 公告是重要信息, 开了免打扰也提醒 (和 QQ 一样); P0: 只提醒群成员
             if ($notice !== '') {
-                $st = db()->prepare('SELECT id FROM users WHERE is_active = 1 AND id <> ?');
-                $st->execute([(int)current_user()['id']]);
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id <> ?');
+                $st->execute([$gid, (int)current_user()['id']]);
                 foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
                     notify_merge((int)$uid, '「' . $g['name'] . '」群公告更新', mb_substr($notice, 0, 80), 'social', 'notice:' . $gid);
                 }
@@ -1770,6 +1817,7 @@ try {
             $icon = trim((string)param('icon', ''));
             // 群组头像上传: 表单带 icon_file 文件时优先, 压缩到 256 宽后传对象存储
             if (isset($_FILES['icon_file']) && is_array($_FILES['icon_file']) && (int)($_FILES['icon_file']['error'] ?? 4) === 0) {
+                s3_require_config();
                 $rawIcon = @file_get_contents((string)($_FILES['icon_file']['tmp_name'] ?? ''));
                 if ($rawIcon === false || $rawIcon === '') json_error('头像文件读取失败, 请重试');
                 $infoIcon = @getimagesizefromstring($rawIcon);
@@ -3790,7 +3838,21 @@ function social_msg_public(array $m): array
  */
 function sse_run(array $me, int $pmCur, int $grpCur): void
 {
+    // 过渡实现，WS 接管后整体删除 (P0 只修成员校验, 不做其它改造)
     $meId = (int)$me['id'];
+    // P0: 群消息只推给群成员, 管理员例外 (与「管理员可读任意群 / 可在任意群发言」的既有权限一致)。
+    // 成员群在连接建立时一次查库缓存, 25 秒连接内不再重复查 (加群/退群最多延迟到下一条连接)。
+    $isAdmin = ($me['role'] ?? '') === 'admin';
+    $myGroupIds = [];
+    if (!$isAdmin) {
+        try {
+            $st = db()->prepare('SELECT group_id FROM social_group_members WHERE user_id = ?');
+            $st->execute([$meId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $gid) { $myGroupIds[(int)$gid] = true; }
+        } catch (Exception $e) {
+            // 迁移未跑时一律不推群消息: 宁可少推, 也不能把群消息推给非成员
+        }
+    }
 
     // 游标 <=0 => 「从现在开始」: 建立连接时初始化为当前 MAX(id), 绝不重放历史 (契约 A1)
     if ($pmCur <= 0) {
@@ -3869,17 +3931,28 @@ function sse_run(array $me, int $pmCur, int $grpCur): void
             ]);
         }
 
-        // ---- 群消息: 我以外的人发的、未撤回的 (契约 A4) ----
+        // ---- 群消息: 只推我所在群的、我以外的人发的、未撤回的 (契约 A4) ----
         $vselGrp = db_has_column('social_messages', 'video')
             ? ', m.video, m.video_w, m.video_h, m.video_duration, m.video_size' : '';
+        $grpArgs = [':cur' => $grpCur, ':me' => $meId];
+        $grpFilter = '';
+        if (!$isAdmin) {
+            $ph = [];
+            foreach (array_keys($myGroupIds) as $i => $gid) {
+                $ph[] = ':g' . $i;
+                $grpArgs[':g' . $i] = $gid;
+            }
+            // 不在任何群: 用永假条件跳过, 不额外查成员表
+            $grpFilter = $ph ? ' AND m.group_id IN (' . implode(', ', $ph) . ')' : ' AND 1 = 0';
+        }
         $st = db()->prepare('SELECT m.id, m.group_id, m.user_id, m.content, m.image, m.at_users, m.msg_type' . $vselGrp . ', m.created_at,
                                     u.nickname, g.name AS group_name
                                FROM social_messages m
                                JOIN users u ON u.id = m.user_id
                                LEFT JOIN social_groups g ON g.id = m.group_id
-                              WHERE m.id > :cur AND m.user_id <> :me AND m.is_recalled = 0
+                              WHERE m.id > :cur AND m.user_id <> :me AND m.is_recalled = 0' . $grpFilter . '
                               ORDER BY m.id ASC LIMIT 30');
-        $st->execute([':cur' => $grpCur, ':me' => $meId]);
+        $st->execute($grpArgs);
         foreach ($st->fetchAll() as $r) {
             if ((int)$r['id'] > $grpCur) $grpCur = (int)$r['id'];
             $atMe  = 0;

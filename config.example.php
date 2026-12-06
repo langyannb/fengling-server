@@ -96,3 +96,19 @@ function client_ip(): string
     if (strpos($ip, ',') !== false) $ip = trim(explode(',', $ip)[0]);
     return substr($ip, 0, 45);
 }
+// ============ 雨云对象存储 (S3 兼容) ============
+// api.php 会优先使用这里定义的常量; 任一为空时上传接口会直接报「对象存储未配置」。
+// 生产取值示例 (换 bucket 时 6 个常量要一起改):
+//   S3_ENDPOINT   https://cn-nb2.rains3.com
+//   S3_BUCKET     fengling
+//   S3_REGION     cn-nb2
+//   S3_PUBLIC_URL https://fengling.cn-nb2.rains3.com
+define('S3_ENDPOINT', 'S3_ENDPOINT_HERE');      // 形如 https://cn-nb2.rains3.com
+define('S3_BUCKET', 'S3_BUCKET_HERE');          // 存储桶名
+define('S3_REGION', 'S3_REGION_HERE');          // 形如 cn-nb2
+define('S3_ACCESS_KEY', 'S3_ACCESS_KEY_HERE');  // Access Key (勿入库)
+define('S3_SECRET_KEY', 'S3_SECRET_KEY_HERE');  // Secret Key (勿入库)
+define('S3_PUBLIC_URL', 'S3_PUBLIC_URL_HERE');  // 公共读地址, 形如 https://<bucket>.<region>.rains3.com
+
+// 图形验证码字体 (可选, 不定义时 api.php 会自动探测常见路径, 都找不到则用 GD 内置字体)
+// define('CAPTCHA_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');
