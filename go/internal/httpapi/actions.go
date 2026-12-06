@@ -122,7 +122,7 @@ var actionTable = []ActionSpec{
 	{Name: "social_recall", Auth: AuthRequired, Admin: false},
 	{Name: "social_send", Auth: AuthRequired, Admin: false},
 	{Name: "social_video_upload", Auth: AuthRequired, Admin: false},
-	{Name: "stats", Auth: AuthRequired, Admin: false},
+	{Name: "stats", Auth: AuthRequired, Admin: true},
 	{Name: "stream", Auth: AuthNone, Admin: false},
 	{Name: "uc_cookie_set", Auth: AuthRequired, Admin: false},
 	{Name: "uc_import", Auth: AuthRequired, Admin: false},

@@ -466,11 +466,15 @@ func TestVideoConfigDefaultsAndClamp(t *testing.T) {
 	}
 }
 
-func TestStatsRequiresLoginAndAggregates(t *testing.T) {
+func TestStatsRequiresAdminAndAggregates(t *testing.T) {
 	srv, st, _ := setup(t)
-	expectErr(t, get(srv, "stats", "", nil), http.StatusUnauthorized, 401, "登录已失效")
+	expectErr(t, get(srv, "stats", "", nil), http.StatusUnauthorized, 401, "未登录")
 
 	user := seedUser(t, st, "user", "user")
+	expectErr(t, get(srv, "stats", "", map[string]string{"Authorization": "Bearer " + user}),
+		http.StatusForbidden, 403, "没有权限, 仅管理员可操作")
+
+	admin := seedUser(t, st, "admin", "admin")
 	st.AddApp(store.App{ID: 1, Name: "App", IsActive: 1})
 	link := st.AddPanLink(store.PanLink{AppID: 1, Label: "UC", URL: "https://u", IsActive: 1})
 	expectOK(t, post(srv, "link_click", `{"id":`+itoa(link)+`}`, nil))
@@ -482,7 +486,7 @@ func TestStatsRequiresLoginAndAggregates(t *testing.T) {
 		TopApps      []map[string]any `json:"top_apps"`
 		TopAppsToday []map[string]any `json:"top_apps_today"`
 	}
-	e := expectOK(t, get(srv, "stats", "", map[string]string{"Authorization": "Bearer " + user}))
+	e := expectOK(t, get(srv, "stats", "", map[string]string{"Authorization": "Bearer " + admin}))
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		t.Fatal(err)
 	}

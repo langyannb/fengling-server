@@ -26,6 +26,11 @@ type statsResp struct {
 }
 
 func (a *api) stats(c *httpapi.Ctx) error {
+	// PHP's case 'stats' calls require_admin(); the generated contract now marks
+	// this action Admin too, but keep the guard for direct handler calls.
+	if !isAdmin(c) {
+		return httpapi.NewError(403, "没有权限, 仅管理员可操作")
+	}
 	s, err := a.store.Stats(c.R.Context())
 	if err != nil {
 		return internal(c, err)

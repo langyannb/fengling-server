@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fengling/share-server/internal/config"
+	accounthandler "github.com/fengling/share-server/internal/handler/account"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
 	contenthandler "github.com/fengling/share-server/internal/handler/content"
 	"github.com/fengling/share-server/internal/handler/realtime"
@@ -37,15 +38,17 @@ func main() {
 	defer closeStore()
 
 	reg := httpapi.NewRegistry()
-	authhandler.Register(reg, &mailer.Mailer{
+	mail := &mailer.Mailer{
 		Host: cfg.SMTPHost,
 		Port: cfg.SMTPPort,
 		User: cfg.SMTPUser,
 		Pass: cfg.SMTPPass,
 		From: cfg.SMTPFrom,
-	})
+	}
+	authhandler.Register(reg, mail)
 	realtime.Register(reg, cfg.WSURL)
 	contenthandler.Register(reg, st)
+	accounthandler.Register(reg, st, mail)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,

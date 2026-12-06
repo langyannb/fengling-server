@@ -34,6 +34,22 @@ type Memory struct {
 	contributors    []Contributor
 	crashReports    []CrashReport
 	harmReports     []memoryHarm
+
+	// profile / social relations (read-only fixtures)
+	messages []memoryMessage
+	convs    map[[2]int64]int64
+	mutes    []memoryMute
+}
+
+type memoryMessage struct {
+	userID   int64
+	groupID  int64
+	recalled bool
+}
+
+type memoryMute struct {
+	userID int64
+	MuteState
 }
 
 type memoryClick struct {
@@ -59,6 +75,7 @@ func NewMemory() *Memory {
 		sessions: make(map[string]int64),
 		captchas: make(map[string]memoryCaptcha),
 		settings: make(map[string]string),
+		convs:    make(map[[2]int64]int64),
 	}
 }
 

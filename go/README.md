@@ -6,11 +6,12 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **21 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
-  （B2），以及内容域 14 个：`categories`、`apps`、`app_detail`、`banners`、`link_click`、
+- **26 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+  （B2），内容域 14 个：`categories`、`apps`、`app_detail`、`banners`、`link_click`、
   `version`、`about_config_get`、`notice_get`、`contributors`、`contributor_apps`、
-  `crash_report`、`harm_report`、`video_config`、`stats`（B3）。
-- 其余 114 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  `crash_report`、`harm_report`、`video_config`、`stats`（B3），以及账号资料域 5 个：
+  `user_update`、`user_password`、`user_profile`、`email_verify_send`、`email_verify`（B4）。
+- 其余 109 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -30,9 +31,10 @@ go/
 │   ├── context.go                handler 上下文
 │   └── errors.go                 code 1 落 HTTP 400 的规则
 ├── internal/auth/                token、bcrypt、校验规则、图形验证码
-├── internal/store/               Store 接口（鉴权）+ ContentStore 接口（内容域）、MySQL/内存实现
+├── internal/store/               Store + ContentStore + ProfileStore 接口、MySQL/内存实现
 ├── internal/handler/auth/        6 个认证 action
 ├── internal/handler/content/     14 个公开只读内容 action（B3）
+├── internal/handler/account/     5 个账号资料 action（B4）
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
 ├── internal/migrate/             baseline 加载器（不连库）
@@ -147,8 +149,20 @@ location = /__go_api {
 - `crash_report` 的 `stack 为空` 与 `harm_report` 的 `请填写哪里被和谐了` 是 **code 400**，
   不是参数错误的 code 1；`harm_report` 还复刻了同 IP 60 秒 / 同 IP+app 10 分钟限流（429）。
 - `link_click` 记录 `clicks` 行并给 `apps.download_count + 1`。SQL 全部参数化。
-- `stats` 在生成的契约里是 `AuthRequired`（Admin=false），所以普通登录用户可读；
-  PHP 对应 case 用的是 `require_admin()`，这是契约与 PHP 的已知差异，未改契约。
+- `stats` 是管理员接口（PHP `require_admin()`）：`paths/base.yaml` 已补 `x-admin: true`，
+  `ActionSpec.Admin=true`，缺失 token 返回 401 `未登录`，普通用户 403。此前生成表误标为
+  `Admin:false` 的契约错误已更正。
+
+## 账号资料域（B4）
+
+- `user_update` 只更新显式提交的字段；`nickname` 不能为空、`bio`/`avatar` 传空串会**清空**
+  （与 `admin_user_save` 的“空串沿用旧值”不同）。
+- `user_password` 校验旧密码与 6 位下限；**只改 `users.password`，不删除 sessions**，
+  所以旧 token 继续有效（与 PHP 一致）。
+- `user_profile` 游客可读；登录后返回 `is_me/can_chat/same_groups/conv_id`；`group_id>0`
+  时 `muted` 看该群（群禁言优先于全站禁言），`global_*` 始终看全站。
+- `email_verify_send` / `email_verify` 与 B2 的 `send_code` 一致：图形验证码先消费再比较，
+  验证码 `tries>=5` 作废，验证码先消费再查邮箱占用；QQ 邮箱在头像为空时自动补 QQ 头像。
 
 ## 迁移
 
@@ -167,7 +181,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **114 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+1. **109 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。

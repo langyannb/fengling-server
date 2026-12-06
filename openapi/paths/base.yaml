@@ -791,9 +791,11 @@ paths:
   /api.php/stats:
     get:
       operationId: stats
-      tags: [基础业务]
+      tags: [基础业务, 后台]
       summary: 统计（管理员）
+      x-admin: true
       description: |
+        管理员接口（PHP `require_admin()`），安全方案与 `admin_*` 一致：BearerAuth + 管理员角色。
         成功 data = Stats。top_links 的 id/cnt 未显式转换（未确定）。
       security:
         - BearerAuth: []

@@ -69,6 +69,10 @@ Path 写法：`/api.php/<action>` 只是逻辑标识，真实请求是 `/api.php
 11. 所有时间都以 `Asia/Shanghai` 计算，返回 `"YYYY-MM-DD HH:MM:SS"` 字符串，无时区后缀。
     唯一 Unix 秒是 `uc_status.login_time`。
 12. 201/204 等其它成功状态不会出现：成功一律 200。
+13. **`stats` 原契约误标为普通登录可读，已按 PHP 的 `require_admin()` 更正**（2026-12，B4）：
+    `api.php` 的 `case 'stats'` 第一行就是 `require_admin()`，普通用户应 403。OpenAPI 早期只写了
+    `BearerAuth`，生成表把它当成 `AuthRequired + Admin:false`；现在已在 `paths/base.yaml` 标
+    `x-admin: true`，Go 侧 `ActionSpec.Admin` 改为 `true`，handler 也保留 403 兜底。
 
 ## 2. 同一字段在不同 action 里命名/类型不一致
 
