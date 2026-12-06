@@ -6,8 +6,11 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **7 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`。
-- 其余 128 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+- **21 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+  （B2），以及内容域 14 个：`categories`、`apps`、`app_detail`、`banners`、`link_click`、
+  `version`、`about_config_get`、`notice_get`、`contributors`、`contributor_apps`、
+  `crash_report`、`harm_report`、`video_config`、`stats`（B3）。
+- 其余 114 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -27,8 +30,9 @@ go/
 │   ├── context.go                handler 上下文
 │   └── errors.go                 code 1 落 HTTP 400 的规则
 ├── internal/auth/                token、bcrypt、校验规则、图形验证码
-├── internal/store/               Store 接口、MySQL 实现、内存实现
+├── internal/store/               Store 接口（鉴权）+ ContentStore 接口（内容域）、MySQL/内存实现
 ├── internal/handler/auth/        6 个认证 action
+├── internal/handler/content/     14 个公开只读内容 action（B3）
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
 ├── internal/migrate/             baseline 加载器（不连库）
@@ -133,6 +137,19 @@ location = /__go_api {
 - `send_code`：图形验证码一次性、先消费再比较；60 秒/邮箱/日 10 条/IP 小时 20 条限流。
 - 时间以数据库/本地 `Asia/Shanghai` 视角返回 `YYYY-MM-DD HH:MM:SS` 字符串。
 
+## 内容域（B3）
+
+- `categories`、`apps`、`banners`、`contributors`、`contributor_apps` 的 `data` 是**顶层数组**。
+- `apps` / `app_detail` 的 `contributor_qq` 只在管理员响应里存在；`include_inactive=1`
+  也只对管理员生效。
+- `version` 没有 `latest_version` 行时 `force_update` / `size_mb` / `release_date` 为 `null`，
+  `version` 默认 `1.0.0`、`update_mode` 默认 `internal`。
+- `crash_report` 的 `stack 为空` 与 `harm_report` 的 `请填写哪里被和谐了` 是 **code 400**，
+  不是参数错误的 code 1；`harm_report` 还复刻了同 IP 60 秒 / 同 IP+app 10 分钟限流（429）。
+- `link_click` 记录 `clicks` 行并给 `apps.download_count + 1`。SQL 全部参数化。
+- `stats` 在生成的契约里是 `AuthRequired`（Admin=false），所以普通登录用户可读；
+  PHP 对应 case 用的是 `require_admin()`，这是契约与 PHP 的已知差异，未改契约。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -150,7 +167,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **128 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+1. **114 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。

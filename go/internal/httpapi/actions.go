@@ -2,6 +2,9 @@ package httpapi
 
 // Code generated from openapi/paths/*.yaml (135 operations). Regenerate when the contract changes:
 // the table is the single source of truth for which actions exist and how they are guarded.
+//
+// Implemented status is not recorded here: internal/handler/*.Register flips
+// Action.Implemented at startup, and Registry.Stats/Unimplemented report it.
 var actionTable = []ActionSpec{
 	{Name: "about_config_get", Auth: AuthNone, Admin: false},
 	{Name: "about_config_set", Auth: AuthRequired, Admin: false},

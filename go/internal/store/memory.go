@@ -18,6 +18,32 @@ type Memory struct {
 	emails   []EmailCode
 	captchas map[string]memoryCaptcha
 	notifs   int
+
+	// content domain
+	nextCategory    int64
+	nextApp         int64
+	nextLink        int64
+	nextBanner      int64
+	nextContributor int64
+	categories      []Category
+	apps            []App
+	panLinks        []PanLink
+	clicks          []memoryClick
+	banners         []Banner
+	settings        map[string]string
+	contributors    []Contributor
+	crashReports    []CrashReport
+	harmReports     []memoryHarm
+}
+
+type memoryClick struct {
+	linkID    int64
+	createdAt time.Time
+}
+
+type memoryHarm struct {
+	HarmReport
+	createdAt time.Time
 }
 
 type memoryCaptcha struct {
@@ -32,6 +58,7 @@ func NewMemory() *Memory {
 		users:    make(map[int64]*User),
 		sessions: make(map[string]int64),
 		captchas: make(map[string]memoryCaptcha),
+		settings: make(map[string]string),
 	}
 }
 

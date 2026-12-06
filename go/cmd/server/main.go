@@ -13,6 +13,7 @@ import (
 
 	"github.com/fengling/share-server/internal/config"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
+	contenthandler "github.com/fengling/share-server/internal/handler/content"
 	"github.com/fengling/share-server/internal/handler/realtime"
 	"github.com/fengling/share-server/internal/httpapi"
 	"github.com/fengling/share-server/internal/mailer"
@@ -44,6 +45,7 @@ func main() {
 		From: cfg.SMTPFrom,
 	})
 	realtime.Register(reg, cfg.WSURL)
+	contenthandler.Register(reg, st)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,
