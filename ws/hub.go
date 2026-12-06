@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -17,7 +20,6 @@ const (
 	writeWait      = 10 * time.Second
 	pongWait       = 60 * time.Second
 	pingPeriod     = 30 * time.Second
-	pollPeriod     = 500 * time.Millisecond
 	heartbeatSec   = 15
 	clientQueueCap = 256
 )
@@ -31,9 +33,31 @@ type Client struct {
 	send chan []byte
 	done chan struct{}
 
+	cursorMu    sync.Mutex
 	pmCursor    int64
 	groupCursor int64
 	closeOnce   sync.Once
+}
+
+// advancePm reports whether id is newer than what this connection already got.
+func (c *Client) advancePm(id int64) bool {
+	c.cursorMu.Lock()
+	defer c.cursorMu.Unlock()
+	if id <= c.pmCursor {
+		return false
+	}
+	c.pmCursor = id
+	return true
+}
+
+func (c *Client) advanceGroup(id int64) bool {
+	c.cursorMu.Lock()
+	defer c.cursorMu.Unlock()
+	if id <= c.groupCursor {
+		return false
+	}
+	c.groupCursor = id
+	return true
 }
 
 func (c *Client) enqueue(payload []byte) {
@@ -45,7 +69,7 @@ func (c *Client) enqueue(payload []byte) {
 	select {
 	case c.send <- payload:
 	default:
-		// Slow client: drop it instead of letting the poller block.
+		// Slow client: drop it instead of blocking the fanout.
 		c.close()
 	}
 }
@@ -287,6 +311,21 @@ func (h *Hub) forwardSend(c *Client, s SendData) {
 			}
 		}
 	}
+	// The row is committed. Push it now: this is the event-driven replacement
+	// for the 500ms poller. HTTP writers use /internal/publish the same way.
+	if ack.ID > 0 {
+		kind := "pm"
+		if s.GroupID > 0 {
+			kind = "group"
+		}
+		go func(kind string, id int64) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := h.PublishByID(ctx, kind, id); err != nil {
+				log.Printf("publish %s %d: %v", kind, id, err)
+			}
+		}(kind, ack.ID)
+	}
 	log.Printf("send user=%d group=%d pm=%d client=%s ack_id=%d conv=%d",
 		c.userID, s.GroupID, s.ToUser, s.ClientMsgID, ack.ID, ack.ConvID)
 	c.enqueue(frame("ack", ack))
@@ -336,103 +375,114 @@ func (h *Hub) handleTyping(c *Client, d TypingData) {
 	}
 }
 
-func (h *Hub) pollLoop(ctx context.Context) {
-	ticker := time.NewTicker(pollPeriod)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			h.pollOnce(ctx)
+var errPublishNotFound = errors.New("message not found")
+
+// PublishPm fans a private message out to the recipient's live connections.
+// It never goes to the sender, matching the previous poller and SSE.
+func (h *Hub) PublishPm(m PmMsg) {
+	payload := frame("pm", m)
+	for _, c := range h.snapshot() {
+		if c.userID == m.ToUser && c.advancePm(m.ID) {
+			c.enqueue(payload)
 		}
 	}
 }
 
-func (h *Hub) pollOnce(ctx context.Context) {
-	clients := h.snapshot()
-	if len(clients) == 0 {
-		return
-	}
-	minPm, minGroup := int64(-1), int64(-1)
-	for _, c := range clients {
-		if minPm < 0 || c.pmCursor < minPm {
-			minPm = c.pmCursor
-		}
-		if minGroup < 0 || c.groupCursor < minGroup {
-			minGroup = c.groupCursor
-		}
-	}
-	if minPm >= 0 {
-		h.pollPM(ctx, clients, minPm)
-	}
-	if minGroup >= 0 {
-		h.pollGroup(ctx, clients, minGroup)
-	}
-}
-
-func (h *Hub) pollPM(ctx context.Context, clients []*Client, floor int64) {
-	rows, err := h.store.PmAfter(ctx, floor, 500)
+// PublishGroup fans a group message out to current group members. AtMe/AtAll
+// and muted are per-recipient, so each connection gets its own payload.
+func (h *Hub) PublishGroup(m GroupMsg) {
+	members, err := h.store.GroupMembers(context.Background(), m.GroupID)
 	if err != nil {
-		log.Printf("poll pm: %v", err)
+		log.Printf("group members %d: %v", m.GroupID, err)
 		return
 	}
-	if len(rows) == 0 {
-		return
-	}
-	maxID := floor
-	for _, m := range rows {
-		if m.ID > maxID {
-			maxID = m.ID
-		}
-		payload := frame("pm", m)
-		for _, c := range clients {
-			if c.userID == m.ToUser && c.pmCursor < m.ID {
-				c.enqueue(payload)
-			}
-		}
-	}
-	for _, c := range clients {
-		if c.pmCursor < maxID {
-			c.pmCursor = maxID
-		}
-	}
-}
-
-func (h *Hub) pollGroup(ctx context.Context, clients []*Client, floor int64) {
-	rows, err := h.store.GroupAfter(ctx, floor, 500)
-	if err != nil {
-		log.Printf("poll group: %v", err)
-		return
-	}
-	if len(rows) == 0 {
-		return
-	}
-	maxID := floor
-	for _, m := range rows {
-		if m.ID > maxID {
-			maxID = m.ID
-		}
-		members, err := h.store.GroupMembers(ctx, m.GroupID)
-		if err != nil {
+	for _, c := range h.snapshot() {
+		if !members[c.userID] || !c.advanceGroup(m.ID) {
 			continue
 		}
-		for _, c := range clients {
-			if c.groupCursor >= m.ID || !members[c.userID] {
-				continue
-			}
-			out := m
-			out.AtMe, out.AtAll = atFor(out.AtUsers, c.userID)
-			if h.store.IsMuted(ctx, c.userID, m.GroupID) {
-				out.Muted = 1
-			}
-			c.enqueue(frame("group", out))
+		out := m
+		out.AtMe, out.AtAll = atFor(out.AtUsers, c.userID)
+		if h.store.IsMuted(context.Background(), c.userID, m.GroupID) {
+			out.Muted = 1
 		}
+		c.enqueue(frame("group", out))
 	}
-	for _, c := range clients {
-		if c.groupCursor < maxID {
-			c.groupCursor = maxID
+}
+
+// PublishByID loads one committed row and fans it out. Writers call this (or
+// POST /internal/publish) right after their INSERT; there is no polling loop.
+func (h *Hub) PublishByID(ctx context.Context, kind string, id int64) error {
+	switch kind {
+	case "pm":
+		m, err := h.store.PmByID(ctx, id)
+		if err != nil {
+			return err
 		}
+		if m == nil {
+			return errPublishNotFound
+		}
+		h.PublishPm(*m)
+		return nil
+	case "group":
+		m, err := h.store.GroupByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			return errPublishNotFound
+		}
+		h.PublishGroup(*m)
+		return nil
+	default:
+		return errors.New("kind must be pm or group")
+	}
+}
+
+type publishRequest struct {
+	Kind string `json:"kind"`
+	ID   int64  `json:"id"`
+}
+
+// HandlePublish is the internal hook a writer (PHP today, Go later) calls
+// after INSERT. Bind it to loopback and keep the shared token out of clients.
+func (h *Hub) HandlePublish(notifyToken string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			return
+		}
+		if notifyToken == "" {
+			http.Error(w, `{"error":"publish disabled: FENGLING_WS_NOTIFY_TOKEN is empty"}`, http.StatusServiceUnavailable)
+			return
+		}
+		got := r.Header.Get("X-Notify-Token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(notifyToken)) != 1 {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		var req publishRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil || req.ID <= 0 {
+			http.Error(w, `{"error":"need kind and positive id"}`, http.StatusBadRequest)
+			return
+		}
+		if req.Kind != "pm" && req.Kind != "group" {
+			http.Error(w, `{"error":"kind must be pm or group"}`, http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if err := h.PublishByID(ctx, req.Kind, req.ID); err != nil {
+			if errors.Is(err, errPublishNotFound) {
+				http.Error(w, `{"error":"message not found"}`, http.StatusNotFound)
+				return
+			}
+			log.Printf("publish %s %d: %v", req.Kind, req.ID, err)
+			http.Error(w, `{"error":"publish failed"}`, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
 	}
 }
 

@@ -1,0 +1,286 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Memory is a small in-memory Store used by tests and FENGLING_STORE=memory.
+// It is not meant for production: one process, no persistence.
+type Memory struct {
+	mu       sync.Mutex
+	nextUser int64
+	nextCode int64
+	users    map[int64]*User
+	sessions map[string]int64 // token -> user id
+	emails   []EmailCode
+	captchas map[string]memoryCaptcha
+	notifs   int
+}
+
+type memoryCaptcha struct {
+	code      string
+	used      bool
+	expiresAt time.Time
+}
+
+// NewMemory returns an empty memory store.
+func NewMemory() *Memory {
+	return &Memory{
+		users:    make(map[int64]*User),
+		sessions: make(map[string]int64),
+		captchas: make(map[string]memoryCaptcha),
+	}
+}
+
+// Notifications counts pushed notifications; handy for assertions.
+func (m *Memory) Notifications() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.notifs
+}
+
+func (m *Memory) clone(u *User) *User {
+	if u == nil {
+		return nil
+	}
+	c := *u
+	return &c
+}
+
+func (m *Memory) FindUserByLogin(_ context.Context, login string) (*User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range m.users {
+		if u.Username == login || (u.Email != "" && u.Email == login) {
+			return m.clone(u), nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (m *Memory) FindUserByToken(_ context.Context, token string) (*User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.sessions[token]; ok {
+		if u := m.users[id]; u != nil && u.IsActive == 1 {
+			return m.clone(u), nil
+		}
+	}
+	if id, ok := m.sessions["users.token:"+token]; ok {
+		if u := m.users[id]; u != nil && u.IsActive == 1 {
+			return m.clone(u), nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (m *Memory) FindUserByID(_ context.Context, id int64) (*User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if u, ok := m.users[id]; ok {
+		return m.clone(u), nil
+	}
+	return nil, ErrNotFound
+}
+
+func (m *Memory) CreateUser(_ context.Context, u NewUser) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.nextUser++
+	id := m.nextUser
+	m.users[id] = &User{
+		ID:            id,
+		Username:      u.Username,
+		PasswordHash:  u.PasswordHash,
+		Nickname:      u.Nickname,
+		Email:         u.Email,
+		EmailVerified: u.EmailVerified,
+		Avatar:        u.Avatar,
+		Bio:           u.Bio,
+		Role:          u.Role,
+		IsActive:      u.IsActive,
+		CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
+		Tags:          u.Tags,
+	}
+	return id, nil
+}
+
+func (m *Memory) UpdateUserToken(_ context.Context, id int64, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.users[id]; !ok {
+		return ErrNotFound
+	}
+	// Track the legacy users.token fallback under a namespaced key.
+	for k, v := range m.sessions {
+		if strings.HasPrefix(k, "users.token:") && v == id {
+			delete(m.sessions, k)
+		}
+	}
+	if token != "" {
+		m.sessions["users.token:"+token] = id
+	}
+	return nil
+}
+
+func (m *Memory) CreateSession(_ context.Context, userID int64, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sessions[token] = userID
+	return nil
+}
+
+func (m *Memory) DeleteSessionByToken(_ context.Context, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, token)
+	return nil
+}
+
+func (m *Memory) ClearUserTokenIfMatch(_ context.Context, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, "users.token:"+token)
+	return nil
+}
+
+func (m *Memory) PushNotification(_ context.Context, _ int64, _, _, _ string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.notifs++
+	return nil
+}
+
+func (m *Memory) EmailExists(_ context.Context, email string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range m.users {
+		if u.Email != "" && strings.EqualFold(u.Email, email) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *Memory) UsernameExists(_ context.Context, username string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range m.users {
+		if u.Username == username {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *Memory) LastEmailCodeAt(_ context.Context, email, purpose string) (time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var last time.Time
+	found := false
+	for _, c := range m.emails {
+		if c.Email == email && c.Purpose == purpose && (!found || c.CreatedAt.After(last)) {
+			last, found = c.CreatedAt, true
+		}
+	}
+	return last, found, nil
+}
+
+func (m *Memory) CountEmailCodesSince(_ context.Context, email, purpose string, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, c := range m.emails {
+		if c.Email == email && c.Purpose == purpose && c.CreatedAt.After(since) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *Memory) CountEmailCodesByIPSince(_ context.Context, ip string, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, c := range m.emails {
+		if c.IP == ip && c.CreatedAt.After(since) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *Memory) InsertEmailCode(_ context.Context, c EmailCode) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.nextCode++
+	c.ID = m.nextCode
+	c.CreatedAt = time.Now()
+	m.emails = append(m.emails, c)
+	return nil
+}
+
+func (m *Memory) ActiveEmailCode(_ context.Context, email, purpose string) (*EmailCode, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *EmailCode
+	for i := range m.emails {
+		c := &m.emails[i]
+		if c.Email == email && c.Purpose == purpose && c.Used == 0 && c.ExpiresAt.After(time.Now()) {
+			if best == nil || c.ID > best.ID {
+				best = c
+			}
+		}
+	}
+	if best == nil {
+		return nil, ErrNotFound
+	}
+	c := *best
+	return &c, nil
+}
+
+func (m *Memory) IncrementEmailCodeTries(_ context.Context, id int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.emails {
+		if m.emails[i].ID == id {
+			m.emails[i].Tries++
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (m *Memory) MarkEmailCodeUsed(_ context.Context, id int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.emails {
+		if m.emails[i].ID == id {
+			m.emails[i].Used = 1
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (m *Memory) InsertCaptcha(_ context.Context, token, code, _ string, expiresAt time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.captchas[token] = memoryCaptcha{code: code, expiresAt: expiresAt}
+	return nil
+}
+
+func (m *Memory) ConsumeCaptcha(_ context.Context, token, code string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.captchas[token]
+	if !ok || c.used || c.expiresAt.Before(time.Now()) {
+		return false, nil
+	}
+	c.used = true
+	m.captchas[token] = c
+	return strings.EqualFold(strings.TrimSpace(code), c.code), nil
+}

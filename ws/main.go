@@ -32,12 +32,14 @@ func main() {
 	defer store.Close()
 
 	hub := NewHub(store, NewGateway(apiBase))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go hub.pollLoop(ctx)
+	notifyToken := os.Getenv("FENGLING_WS_NOTIFY_TOKEN")
+	if notifyToken == "" {
+		log.Printf("警告: FENGLING_WS_NOTIFY_TOKEN 为空, /internal/publish 已禁用; 仅 WS 发送的消息会实时 fanout")
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", hub.ServeWS)
+	mux.HandleFunc("/internal/publish", hub.HandlePublish(notifyToken))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true}`))

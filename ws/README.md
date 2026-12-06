@@ -5,7 +5,9 @@
 - 连接鉴权（`sessions` / `users.token`）
 - `hello` 游标、15 秒业务心跳、ping/pong
 - `send` → 转发 PHP `pm_send` / `social_send`，返回 `ack`
-- 500ms 轮询 MySQL，把新消息 fanout 给在线用户（兼容旧客户端/PHP 发送）
+- **事件驱动 fanout**：消息写库后立即推送，不再 500ms 轮询 MySQL
+  - WS 自己发送的消息：`forwardSend` 成功后按 ack id 读取该行并 fanout
+  - HTTP/PHP 等其他写入方：`POST /internal/publish` 通知 Hub
 - `read` 已读回执（写 `social_pm_reads` / `social_reads`）
 - `typing` 输入中（只走内存，不落库）
 
@@ -15,10 +17,38 @@
 export FENGLING_WS_ADDR=127.0.0.1:9101
 export FENGLING_DB_DSN='user:pass@tcp(127.0.0.1:3306)/flfxk?parseTime=true&charset=utf8mb4'
 export FENGLING_API_BASE='http://127.0.0.1:9845/api.php'
+export FENGLING_WS_NOTIFY_TOKEN='CHANGE_ME'   # 内部 publish 共享密钥
 go run .
 ```
 
 健康检查：`GET /healthz`。
+
+## 事件发布（不再轮询）
+
+写入方在 INSERT 成功后调用一次：
+
+```bash
+curl -fsS -X POST http://127.0.0.1:9101/internal/publish \
+  -H 'Content-Type: application/json' \
+  -H "X-Notify-Token: $FENGLING_WS_NOTIFY_TOKEN" \
+  -d '{"kind":"group","id":12345}'
+# kind=pm 时 id 是 social_pm_messages.id
+```
+
+Hub 按 id 读一行、校验未撤回，然后 fanout；同一连接用游标去重，重复通知不会重复推送。
+`FENGLING_WS_NOTIFY_TOKEN` 为空时该端点返回 503，只有 WS 发送的消息会实时推送。
+端点只应绑定 loopback，nginx 不要暴露它。
+
+## 已知限制
+
+- **单实例内存 Hub**：多实例之间不共享连接；水平扩展需要 Redis Pub/Sub 或粘性网关，
+  B2 不解决。
+- **不再有断线重放**：旧版轮询会从客户端游标补齐断线期间消息，现在没有。客户端重连后
+  必须通过 `pm_messages` / `social_messages` 拉历史。`hello` 里的游标仅保留协议兼容。
+- **HTTP 写入方必须主动通知**：在 `api.php` 接入 `/internal/publish`（B4）之前，只有经
+  WS 网关发送的消息会实时到达，直接走 HTTP `social_send` / `pm_send` 的消息不会推送。
+  这是事件驱动的必要代价，上线前必须接好写入方。
+- SSE 已废弃：Go API 的 `action=stream` 返回 410 并指向 WS。
 
 ## 协议
 

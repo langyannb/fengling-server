@@ -60,8 +60,9 @@ func (s *Store) GroupMaxID(ctx context.Context) (int64, error) {
 	return id, err
 }
 
-func (s *Store) PmAfter(ctx context.Context, after int64, limit int) ([]PmMsg, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Store) PmByID(ctx context.Context, id int64) (*PmMsg, error) {
+	var m PmMsg
+	err := s.db.QueryRowContext(ctx, `
 		SELECT m.id, m.conv_id, m.from_user, m.to_user,
 		       COALESCE(m.content,''), COALESCE(m.image,''), COALESCE(m.image_w,0), COALESCE(m.image_h,0),
 		       COALESCE(m.video,''), COALESCE(m.video_w,0), COALESCE(m.video_h,0),
@@ -69,28 +70,24 @@ func (s *Store) PmAfter(ctx context.Context, after int64, limit int) ([]PmMsg, e
 		       COALESCE(m.msg_type,''), COALESCE(m.created_at,''),
 		       COALESCE(u.nickname,''), COALESCE(u.username,'')
 		FROM social_pm_messages m JOIN users u ON u.id = m.from_user
-		WHERE m.id > ? AND m.is_recalled = 0
-		ORDER BY m.id ASC LIMIT ?`, after, limit)
+		WHERE m.id = ? AND m.is_recalled = 0`, id).Scan(
+		&m.ID, &m.ConvID, &m.FromUser, &m.ToUser,
+		&m.Content, &m.Image, &m.ImageW, &m.ImageH,
+		&m.Video, &m.VideoW, &m.VideoH, &m.VideoDuration, &m.VideoSize,
+		&m.MsgType, &m.CreatedAt, &m.Nickname, &m.Username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []PmMsg
-	for rows.Next() {
-		var m PmMsg
-		if err := rows.Scan(&m.ID, &m.ConvID, &m.FromUser, &m.ToUser,
-			&m.Content, &m.Image, &m.ImageW, &m.ImageH,
-			&m.Video, &m.VideoW, &m.VideoH, &m.VideoDuration, &m.VideoSize,
-			&m.MsgType, &m.CreatedAt, &m.Nickname, &m.Username); err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
+	return &m, nil
 }
 
-func (s *Store) GroupAfter(ctx context.Context, after int64, limit int) ([]GroupMsg, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Store) GroupByID(ctx context.Context, id int64) (*GroupMsg, error) {
+	var m GroupMsg
+	var atUsers string
+	err := s.db.QueryRowContext(ctx, `
 		SELECT m.id, m.group_id, COALESCE(g.name,''), m.user_id,
 		       COALESCE(m.content,''), COALESCE(m.image,''), COALESCE(m.image_w,0), COALESCE(m.image_h,0),
 		       COALESCE(m.video,''), COALESCE(m.video_w,0), COALESCE(m.video_h,0),
@@ -100,26 +97,19 @@ func (s *Store) GroupAfter(ctx context.Context, after int64, limit int) ([]Group
 		FROM social_messages m
 		JOIN users u ON u.id = m.user_id
 		LEFT JOIN social_groups g ON g.id = m.group_id
-		WHERE m.id > ? AND m.is_recalled = 0
-		ORDER BY m.id ASC LIMIT ?`, after, limit)
+		WHERE m.id = ? AND m.is_recalled = 0`, id).Scan(
+		&m.ID, &m.GroupID, &m.GroupName, &m.UserID,
+		&m.Content, &m.Image, &m.ImageW, &m.ImageH,
+		&m.Video, &m.VideoW, &m.VideoH, &m.VideoDuration, &m.VideoSize,
+		&atUsers, &m.MsgType, &m.CreatedAt, &m.Nickname, &m.Username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []GroupMsg
-	for rows.Next() {
-		var m GroupMsg
-		var atUsers string
-		if err := rows.Scan(&m.ID, &m.GroupID, &m.GroupName, &m.UserID,
-			&m.Content, &m.Image, &m.ImageW, &m.ImageH,
-			&m.Video, &m.VideoW, &m.VideoH, &m.VideoDuration, &m.VideoSize,
-			&atUsers, &m.MsgType, &m.CreatedAt, &m.Nickname, &m.Username); err != nil {
-			return nil, err
-		}
-		m.AtUsers = atUsers
-		out = append(out, m)
-	}
-	return out, rows.Err()
+	m.AtUsers = atUsers
+	return &m, nil
 }
 
 func (s *Store) GroupMembers(ctx context.Context, groupID int) (map[int]bool, error) {

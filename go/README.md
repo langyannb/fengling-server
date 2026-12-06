@@ -1,0 +1,163 @@
+# 风铃分享库 Go API（B2 地基）
+
+与旧 PHP 后端并行运行的新 Go 服务。PHP 的 `api.php`、`ws/` 之外的 PHP 文件都没有改；
+`ws/` 的实时层按新决定改成了事件驱动（见 `../ws/README.md`）。
+
+## 状态
+
+- **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
+- **7 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`。
+- 其余 128 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  启动日志会打印完整的未实现名单和 `implemented/total` 计数。
+- `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
+  `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
+
+## 目录
+
+```
+go/
+├── cmd/server/main.go            启动、slog、store 选择、优雅退出
+├── internal/config/              纯环境变量配置
+├── internal/httpapi/
+│   ├── actions.go                135 个 ActionSpec（从 OpenAPI 生成）
+│   ├── registry.go               注册表 + 501 桩
+│   ├── server.go                 统一入口、鉴权、请求 ID、panic、限流、CORS
+│   ├── envelope.go               {code,msg,data} / {code,msg}
+│   ├── params.go                 JSON body > POST form > query（同 param()）
+│   ├── context.go                handler 上下文
+│   └── errors.go                 code 1 落 HTTP 400 的规则
+├── internal/auth/                token、bcrypt、校验规则、图形验证码
+├── internal/store/               Store 接口、MySQL 实现、内存实现
+├── internal/handler/auth/        6 个认证 action
+├── internal/handler/realtime/    stream 的 410 弃用响应
+├── internal/mailer/              SMTP 验证码邮件
+├── internal/migrate/             baseline 加载器（不连库）
+│   └── migrations/               0001_init.up.sql / 0001_init.down.sql
+├── config.example.env
+└── README.md
+```
+
+## 构建与测试
+
+要求 Go 1.24+。
+
+```bash
+cd fengling-server/go
+go build ./...
+go test ./...
+```
+
+本机实测（Go 1.27.4 linux/arm64）两个命令均通过，测试不连 MySQL。
+
+## 启动
+
+```bash
+cd fengling-server/go
+cp config.example.env /tmp/fengling.env   # 只改本地副本，不要提交真实值
+
+set -a; . /tmp/fengling.env; set +a
+go run ./cmd/server
+```
+
+没有 MySQL 时可以先用内存模式（重启即丢数据，仅用于联调）：
+
+```bash
+FENGLING_STORE=memory FENGLING_ADDR=127.0.0.1:8080 go run ./cmd/server
+curl -s 'http://127.0.0.1:8080/api.php?action=captcha' | head -c 120
+curl -s 'http://127.0.0.1:8080/healthz'
+```
+
+### 环境变量
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `FENGLING_ADDR` | `:8080` | 监听地址；生产建议 `127.0.0.1:8080` |
+| `FENGLING_STORE` | `memory` | `memory` / `mysql` |
+| `FENGLING_DB_DSN` | 空 | `FENGLING_STORE=mysql` 时必填 |
+| `FENGLING_CORS_ORIGINS` | 空 | 逗号分隔的精确 origin；空 = 不发 CORS 头 |
+| `FENGLING_RATE_LIMIT_PER_MINUTE` | `240` | 每 IP 每分钟请求数；`0` 关闭 |
+| `FENGLING_CLIENT_IP_HEADER` | `X-Real-IP` | 由 nginx 覆盖写入 |
+| `FENGLING_LOG_LEVEL` | `info` | `debug/info/warn/error` |
+| `FENGLING_WS_URL` | `ws://127.0.0.1:9101/ws` | `stream` 410 文案里的 WS 地址 |
+| `FENGLING_SMTP_HOST` | 空 | 为空时 `send_code` 返回“邮件发送失败” |
+| `FENGLING_SMTP_PORT` | `587` | 465 走隐式 TLS，其他走 STARTTLS |
+| `FENGLING_SMTP_USER/PASS/FROM` | 空 | SMTP 凭据 |
+
+`config.example.env` 里没有任何真实密钥或生产地址。
+
+## 与 PHP 并存（nginx 建议模板，不改线上配置）
+
+只把已实现的 action 切到 Go，其余继续走 PHP-FPM。用 `rewrite ... last` 而不是在
+`if` 里直接 `fastcgi_pass`，避免 nginx 的 `if` 陷阱：
+
+```nginx
+location = /api.php {
+    if ($arg_action ~ ^(login|register|send_code|user_me|logout|captcha|stream)$) {
+        rewrite ^ /__go_api last;
+    }
+
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/api.php;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+}
+
+location = /__go_api {
+    internal;
+    proxy_pass http://127.0.0.1:8080/api.php;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-Id $request_id;
+}
+```
+
+- `$arg_action` 就是 `?action=`；`rewrite ... last` 会保留原 query。
+- 提前只想灰度 `captcha` 也可以，把正则改小即可。
+- 不要给 `/internal/publish`（属于 ws 服务）配公网 location。
+
+## 契约兼容点
+
+以 `openapi/CONTRACT-NOTES.md` 为准，已实现的细节：
+
+- 成功：`{"code":0,"msg":"","data":...}`，msg 是空串；`data` 即使为 `null` 也存在。
+- 失败：只有 `{"code":..,"msg":".."}`，没有 `data`。
+- `code` 不在 400–599 时 HTTP 固定 400（所以参数错误是 `HTTP 400 + code 1`）；
+  401/403/404/429/500/501/410 的 HTTP 与 code 相同。
+- 未知 action：`HTTP 404 + code 404 + msg 未知操作: <action>`。
+- 未实现 action：`HTTP 501 + code 501`（契约里没有 501，这是 B2 的完成度探针）。
+- 鉴权：优先 `Authorization: Bearer <token>`，并兼容 query/body 的 `token`（同
+  `current_user()`）；普通登录接口缺 token 返回 401 `登录已失效`，admin 接口完全没带
+  token 返回 401 `未登录`，非管理员 403 `没有权限, 仅管理员可操作`。
+- **`logout` 只看 body/query 的 `token`，不解析 Authorization**。
+- token 是 32 字节随机数的 64 位小写 hex；密码用 bcrypt（cost 12，兼容 PHP 已存哈希）。
+- `login` 支持用户名或邮箱；`register` 校验顺序与文案照 PHP。
+- `send_code`：图形验证码一次性、先消费再比较；60 秒/邮箱/日 10 条/IP 小时 20 条限流。
+- 时间以数据库/本地 `Asia/Shanghai` 视角返回 `YYYY-MM-DD HH:MM:SS` 字符串。
+
+## 迁移
+
+`internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
+`tools/install_*.php` 的最终结构，共 28 张表；`.down.sql` 逆序删除这 28 张表。
+`internal/migrate` 只做**文件加载与语句切分**，没有在启动时连库执行：
+
+- `migrate.Load()` 读取 `0001_init.{up,down}.sql`；
+- `migrate.Statements(sql)` 切分语句（处理引号和 `--` 注释）；
+- `migrate.SchemaMigrationsDDL` 是版本表 DDL
+  （`version/dirty/applied_at`，golang-migrate 风格）。
+
+**未在本机对 MySQL 执行过**（没有 mysql 客户端）。执行前请在临时库验证。
+baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是一条 bcrypt 哈希，
+不应随每个新库复制；首个管理员请用受控 SQL 或后台流程创建。
+
+## 已知偏差 / 未覆盖
+
+1. **128 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
+3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
+   token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
+   独立入口 `captcha.php` 的大图没有迁移。
+4. 全局限流是“每 IP 每分钟”，不是 PHP 的按 action 限流；参数为 0 可关闭。
+5. panic 返回 `HTTP 500 + code 500`；PHP 的致命错误 `code -1` 没有复刻。
+6. `send_code` 的 SMTP 失败文案与 PHP 一致，但 465 端口用隐式 TLS 的分支未经真实
+   SMTP 联调。
+7. 现阶段没有实现 `upload`/`user_avatar` 的 multipart 处理。
+8. 内存 store 仅用于测试/联调，不能用于生产。
