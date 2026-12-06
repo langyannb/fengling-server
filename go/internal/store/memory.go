@@ -50,6 +50,12 @@ type Memory struct {
 	groupReads      map[string]int64
 	groupMutes      map[string]bool
 	clientMsgs      map[string]SentMessage
+	pmClientMsgs    map[string]SentPM
+	nextConv        int64
+	convData        map[int64]PMConversation
+	nextPM          int64
+	pmMessages      []PMMessage
+	pmReads         map[string]int64
 	notifRows       []Notification
 }
 
@@ -91,14 +97,17 @@ type memoryCaptcha struct {
 // NewMemory returns an empty memory store.
 func NewMemory() *Memory {
 	return &Memory{
-		users:      make(map[int64]*User),
-		sessions:   make(map[string]int64),
-		captchas:   make(map[string]memoryCaptcha),
-		settings:   make(map[string]string),
-		convs:      make(map[[2]int64]int64),
-		groupReads: make(map[string]int64),
-		groupMutes: make(map[string]bool),
-		clientMsgs: make(map[string]SentMessage),
+		users:        make(map[int64]*User),
+		sessions:     make(map[string]int64),
+		captchas:     make(map[string]memoryCaptcha),
+		settings:     make(map[string]string),
+		convs:        make(map[[2]int64]int64),
+		groupReads:   make(map[string]int64),
+		groupMutes:   make(map[string]bool),
+		clientMsgs:   make(map[string]SentMessage),
+		pmClientMsgs: make(map[string]SentPM),
+		convData:     make(map[int64]PMConversation),
+		pmReads:      make(map[string]int64),
 	}
 }
 

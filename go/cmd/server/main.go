@@ -15,6 +15,7 @@ import (
 	accounthandler "github.com/fengling/share-server/internal/handler/account"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
 	contenthandler "github.com/fengling/share-server/internal/handler/content"
+	pmhandler "github.com/fengling/share-server/internal/handler/pm"
 	"github.com/fengling/share-server/internal/handler/realtime"
 	socialhandler "github.com/fengling/share-server/internal/handler/social"
 	"github.com/fengling/share-server/internal/httpapi"
@@ -56,6 +57,7 @@ func main() {
 		logger.Warn("ws notify disabled: FENGLING_WS_NOTIFY_URL or FENGLING_WS_NOTIFY_TOKEN is empty")
 	}
 	socialhandler.Register(reg, st, wsNotify)
+	pmhandler.Register(reg, st, wsNotify)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,

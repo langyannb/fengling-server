@@ -21,7 +21,16 @@ func (m *Memory) AddConversation(a, b, id int64) {
 	if a > b {
 		a, b = b, a
 	}
+	if id == 0 {
+		m.nextConv++
+		id = m.nextConv
+	} else if id > m.nextConv {
+		m.nextConv = id
+	}
 	m.convs[[2]int64{a, b}] = id
+	if _, ok := m.convData[id]; !ok {
+		m.convData[id] = PMConversation{ID: id, UserA: a, UserB: b, CreatedAt: nowString()}
+	}
 }
 
 func (m *Memory) AddUserMute(userID, groupID int64, untilAt *string, reason string) {

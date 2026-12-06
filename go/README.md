@@ -6,13 +6,10 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **41 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
-  （B2），内容域 14 个（B3），账号资料域 5 个（B4），以及群聊域 15 个：
-  `social_groups`、`social_group`、`social_messages`、`social_send`、`social_read`、
-  `social_recall`、`social_group_join`、`social_group_leave`、`social_mute_set`、
-  `social_group_notice_set`、`social_group_allmute_set`、`social_group_members`、
-  `social_group_images`、`admin_user_mute`、`admin_user_unmute`（B5）。
-- 其余 94 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+- **46 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+  （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），以及私聊域 5 个：
+  `pm_conversations`、`pm_messages`、`pm_send`、`pm_read`、`pm_recall`（B6）。
+- 其余 89 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -37,7 +34,8 @@ go/
 ├── internal/handler/content/     14 个公开只读内容 action（B3）
 ├── internal/handler/account/     5 个账号资料 action（B4）
 ├── internal/handler/social/      15 个群聊 action（B5，上传除外）
-├── internal/notify/              群消息写库后 POST ws /internal/publish
+├── internal/handler/pm/          5 个私聊 action（B6）
+├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
 ├── internal/migrate/             baseline 加载器（不连库）
@@ -184,6 +182,19 @@ location = /__go_api {
 - 通知按 P0 补丁行为**只发给群成员**：`@所有人`/`@单人`/普通新消息/群公告都不再发给非成员；
   普通新消息跳过免打扰与已被 @ 的人，公告不受免打扰影响。
 
+## 私聊域（B6）
+
+- `pm_messages` 的 `around_id` 只取 `id <= around_id` 的最近 `limit` 条（与 `social_messages`
+  前后各取一半不同）；`has_more_before` 在私聊是 **int 0/1**，不是 bool。
+- 没有 `conv_id`/`user_id` 或找不到已有会话时不是错误：HTTP 200，`conv_id:0, other:null, list:[]`。
+- `pm_conversations` 固定最多 200 条，按 `last_message_id DESC, id DESC`，无分页参数。
+- `pm_send` 支持 `to_user` 或 `conv_id`；图片/视频前缀、消息长度、2 秒全局限速与 PHP 一致。
+- `pm_send` 成功写库后 POST ws `/internal/publish`（`{"kind":"pm","id":<msgid>}`），
+  并给接收方 `notify_merge` 一条 `pm:<conv>:<mid>` 通知。
+- `client_msg_id` 幂等沿用 `ws_client_msgs`（`conv_id > 0`）；与群聊共用同一张表。
+- `user_profile.conv_id` 复用同一 `FindConversationID`（min/max 用户对、`create=false`），
+  与私聊会话表一致，未重写。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -201,7 +212,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **94 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+1. **89 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
@@ -214,7 +225,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 8. **`social_image_upload` / `social_video_upload` 仍是 501**（multipart + S3 单独一批）。
 9. **`social_group.message_count`**：PHP 单群详情实际输出 0（没算该字段），Go 返回未撤回消息数，
    与 `social_groups` 列表保持一致。
-10. **群消息通知只发群成员**是按本轮 P0 要求实现的；当前仓库的 `api.php` 仍遍历全部启用用户。
-11. **`client_msg_id` 幂等**用基线已有的 `ws_client_msgs` 表，而不是 `social_messages.client_msg_id`；
-   跨 PHP/Go 路径的幂等不互通。
+10. **群消息通知只发群成员**与合并后的 `api.php` P0 补丁一致（@所有人/@单人/普通新消息/群公告四处）。
+11. **`client_msg_id` 幂等（群聊 + 私聊）**用基线已有的 `ws_client_msgs` 表，而不是
+   `social_messages.client_msg_id`；跨 PHP/Go 路径的幂等不互通。
 12. 内存 store 仅用于测试/联调，不能用于生产。

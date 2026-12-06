@@ -32,10 +32,19 @@ func New(url, token string, logger *slog.Logger) *Notifier {
 
 // Group publishes one group message id. Failures are logged, never returned.
 func (n *Notifier) Group(ctx context.Context, msgID int64) {
+	n.publish(ctx, "group", msgID)
+}
+
+// PM publishes one private message id (kind "pm").
+func (n *Notifier) PM(ctx context.Context, msgID int64) {
+	n.publish(ctx, "pm", msgID)
+}
+
+func (n *Notifier) publish(ctx context.Context, kind string, msgID int64) {
 	if n == nil {
 		return
 	}
-	body := []byte(fmt.Sprintf(`{"kind":"group","id":%d}`, msgID))
+	body := []byte(fmt.Sprintf(`{"kind":"%s","id":%d}`, kind, msgID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.url, bytes.NewReader(body))
 	if err != nil {
 		n.warn("build request", err)
