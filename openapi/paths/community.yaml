@@ -1,0 +1,1026 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 社区（群组/群消息/实时流）
+  version: '1.0.0'
+paths:
+  /api.php/social_groups:
+    get:
+      operationId: social_groups
+      tags: [社区]
+      summary: 群组列表（公开，登录后带未读）
+      description: |
+        只返回 is_active=1，按 sort_order ASC, id ASC。
+        成功 data = `{list: SocialGroup[]}`，**没有 total / 分页**。
+        登录后附带 muted/unread/first_unread_id/at_*；游客这些值为 0。
+      security:
+        - BearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: 群列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/SocialGroup'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group:
+    get:
+      operationId: social_group
+      tags: [社区]
+      summary: 单个群详情
+      description: |
+        成功 data = `{group: SocialGroup, notice: string, admins: SocialGroupAdmin[]}`。
+        admins 是「在该群发过言的全局管理员」的去重列表（不是群成员角色）。
+        错误(400/code 1)：`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: {type: integer}
+      responses:
+        '200':
+          description: 群详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [group, notice, admins]
+                        properties:
+                          group:
+                            $ref: '../components/schemas/social.yaml#/components/schemas/SocialGroup'
+                          notice:
+                            type: string
+                          admins:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/SocialGroupAdmin'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_messages:
+    get:
+      operationId: social_messages
+      tags: [社区]
+      summary: 群消息（游标分页，需登录）
+      description: |
+        参数 group_id 必填。返回按 id ASC。
+        游标语义：
+        - `before_id`：更早的一页（先 DESC 取 limit 再反转）。
+        - `after_id`：更新的一页（ASC）。
+        - `around_id`：目标消息前后各 `max(5, floor(limit/2))` 条。
+        - 都没给：最新 limit 条（反转成 ASC）。
+        `has_more` = 本页条数 >= limit；`has_more_before` = 本页第一条之前还有消息。
+        `unread`/`first_unread_id` 基于 social_reads，本接口**不修改**已读位置。
+        错误：HTTP 401 登录；HTTP 400/code 1 `群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: after_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: before_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: around_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 30}
+      responses:
+        '200':
+          description: 消息列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, has_more, has_more_before, unread, first_unread_id, my_id]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/SocialMessage'
+                          has_more:
+                            type: boolean
+                          has_more_before:
+                            type: boolean
+                          unread:
+                            type: integer
+                          first_unread_id:
+                            type: integer
+                          my_id:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_read:
+    post:
+      operationId: social_read
+      tags: [社区]
+      summary: 标记群已读
+      description: |
+        last_id 省略/<=0 时取该群最新消息 id。只前进不会回退。
+        成功 data = `{ok:true, last_read_id}`（回读库里的真实值）。
+        错误(400/code 1)：`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id]
+              properties:
+                group_id:
+                  type: integer
+                last_id:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: 已读位置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, last_read_id]
+                        properties:
+                          ok:
+                            type: boolean
+                          last_read_id:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_image_upload:
+    post:
+      operationId: social_image_upload
+      tags: [社区]
+      summary: 上传群聊图片（multipart）
+      description: |
+        表单字段名 `file`；支持 jpg/png/webp，<=10MB，压到 1600 宽。
+        成功 data = `{url, width, height}`（width/height 是**压缩前原图**尺寸）。
+        先上传拿到 url，再调用 social_send 带上 image/image_w/image_h。
+        错误：HTTP 403/code 403 `你已被封禁`；HTTP 400/code 1 `未收到文件`、`图片不能超过 10MB`、
+        `读取文件失败`、`这不是一张有效的图片`、`只支持 jpg / png / webp 图片`、`上传失败, 请稍后重试`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [url, width, height]
+                        properties:
+                          url:
+                            type: string
+                          width:
+                            type: integer
+                          height:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/video_config:
+    get:
+      operationId: video_config
+      tags: [社区]
+      summary: 客户端视频开关（公开）
+      description: '只暴露 enabled 与 max_mb，无需登录。成功 data = `{enabled, max_mb}`。'
+      security: []
+      responses:
+        '200':
+          description: 视频配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [enabled, max_mb]
+                        properties:
+                          enabled:
+                            type: integer
+                            enum: [0, 1]
+                          max_mb:
+                            type: integer
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_video_upload:
+    post:
+      operationId: social_video_upload
+      tags: [社区]
+      summary: 上传群聊视频（multipart）
+      description: |
+        表单字段名 `file`；支持 mp4/mov/mkv/webm（按文件头/finfo 判定，扩展名不兜底），
+        大小受 video_config.max_mb 限制。可同时提交 video_w/video_h/video_duration/video_size。
+        上传成功后会尝试一次自动清理，`cleaned` 是本次清理条数。
+        成功 data = `{url, size, width, height, duration, cleaned}`。
+        错误：HTTP 403/code 403 `你已被封禁`；HTTP 400/code 1 `视频消息功能未开启`、
+        `文件超过服务器上传限制, 请压缩后再传`、`未收到文件`、`视频不能超过 <max_mb>MB`、
+        `读取文件失败`、`只支持 mp4 / mov / mkv / webm 视频`、`上传失败, 请稍后重试`、
+        `视频尺寸参数不合法`、`视频时长参数不合法 (最长 60 分钟)`、`视频大小参数不合法`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                video_w:
+                  type: integer
+                video_h:
+                  type: integer
+                video_duration:
+                  type: integer
+                video_size:
+                  type: integer
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [url, size, width, height, duration, cleaned]
+                        properties:
+                          url:
+                            type: string
+                          size:
+                            type: integer
+                          width:
+                            type: integer
+                          height:
+                            type: integer
+                          duration:
+                            type: integer
+                          cleaned:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_send:
+    post:
+      operationId: social_send
+      tags: [社区]
+      summary: 发群消息（文字/图片/视频/引用/@）
+      description: |
+        必须先加入群（非管理员），且不能被全体禁言/单独禁言。同一 user+client_msg_id 幂等。
+        at 可传数组或逗号/空格分隔字符串，服务端去重、剔除自己；at_all=1 仅管理员有效，
+        内容里含“@所有人”也等价于 at_all（仅管理员）。at_users 用 0 表示所有人。
+        2 秒内同一群重复发送会被拒。成功后会给相关用户写通知（可能合并）。
+        成功 data = `{id, at_all(0/1), quote_id, created_at}`。
+        错误：HTTP 403 `你已被封禁`、`请先加入群聊再发言`、`群主已开启全体禁言, 暂时不能发言`、
+        `你已被禁言...`；HTTP 400 `client_msg_id 过长`、`群组不存在或已停用`、`图片地址不合法`、
+        `视频地址不合法`、`视频消息功能未开启`、`服务端未完成视频迁移, 请联系管理员`、
+        `消息内容不能为空`、`消息不能超过 500 个字`、`发送太快了, 请稍后再试`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id]
+              properties:
+                group_id:
+                  type: integer
+                client_msg_id:
+                  type: string
+                  maxLength: 64
+                content:
+                  type: string
+                  maxLength: 500
+                image:
+                  type: string
+                image_w:
+                  type: integer
+                image_h:
+                  type: integer
+                video:
+                  type: string
+                video_w:
+                  type: integer
+                video_h:
+                  type: integer
+                video_duration:
+                  type: integer
+                video_size:
+                  type: integer
+                at:
+                  oneOf:
+                    - type: array
+                      items: {type: integer}
+                    - type: string
+                  description: 被 @ 的用户 id 列表（或逗号/空格分隔字符串），不含自己。
+                at_all:
+                  type: integer
+                  enum: [0, 1]
+                quote_id:
+                  type: integer
+                  description: 必须属于同群，否则服务端静默置 0。
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id, at_all, quote_id, created_at]
+                        properties:
+                          id:
+                            type: integer
+                          at_all:
+                            type: integer
+                            enum: [0, 1]
+                          quote_id:
+                            type: integer
+                          created_at:
+                            type: string
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/stream:
+    get:
+      operationId: stream
+      tags: [社区]
+      summary: SSE 实时消息（私聊 + 群）
+      description: |
+        返回 `text/event-stream`，**不是 JSON 信封**。未登录时先返回普通 JSON 401 `登录已失效`。
+        服务端每 1 秒轮询一次；每 10 秒发一条注释心跳 `: hb`；单连接最多 25 秒，
+        到点发 `event: bye` + `data: {"reason":"timeout"}` 后断开，客户端应立刻重连（retry: 2000）。
+        事件类型：
+        - `pm`：data 结构见 SsePmEvent。
+        - `group`：data 结构见 SseGroupEvent。
+        - `bye`：`{reason: "timeout"}`。
+        参数名有坑：`pm_id` / `group_id` 是**消息游标**（客户端已见过的最大消息 id），
+        不是用户 id / 群 id；<=0 表示从当前 MAX(id) 开始，不重放历史。
+        鉴权可用 Authorization 头，也可用 query `token`（旧客户端）。
+      security:
+        - BearerAuth: []
+        - TokenQuery: []
+      parameters:
+        - name: pm_id
+          in: query
+          schema: {type: integer, default: 0}
+          description: 私聊消息游标（最大已见 id）。
+        - name: group_id
+          in: query
+          schema: {type: integer, default: 0}
+          description: 群消息游标（最大已见 id），不是群 id。
+      responses:
+        '200':
+          description: SSE 事件流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  `event: <pm|group|bye>` + `data: <JSON>` 三行一组；`: hb` 为心跳注释。
+                  pm/group 的 data schema 见 x-sse-events。
+              x-sse-events:
+                pm:
+                  $ref: '../components/schemas/social.yaml#/components/schemas/SsePmEvent'
+                group:
+                  $ref: '../components/schemas/social.yaml#/components/schemas/SseGroupEvent'
+                bye:
+                  type: object
+                  properties:
+                    reason:
+                      type: string
+                      const: timeout
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_recall:
+    post:
+      operationId: social_recall
+      tags: [社区]
+      summary: 撤回群消息
+      description: |
+        管理员可撤回任意消息；普通用户只能撤回自己 5 分钟内的消息。
+        成功后消息内容被清空但行保留，is_recalled=1。
+        成功 data = `{ok:true}`。
+        错误：HTTP 400 `消息不存在`、`消息已经撤回了`、`只能撤回 5 分钟内的消息`；
+        HTTP 403 `没有权限撤回这条消息`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已撤回
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok]
+                        properties:
+                          ok:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group_notice_set:
+    post:
+      operationId: social_group_notice_set
+      tags: [社区, 后台]
+      summary: 设置群公告（管理员）
+      description: |
+        公告 <=500 字；非空时向所有启用用户 notify_merge（免打扰也发）。
+        成功 data = `{ok:true, notified:boolean}`。错误(400)：`公告不能超过 500 个字`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, notice]
+              properties:
+                group_id:
+                  type: integer
+                notice:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: 已设置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, notified]
+                        properties:
+                          ok:
+                            type: boolean
+                          notified:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group_allmute_set:
+    post:
+      operationId: social_group_allmute_set
+      tags: [社区, 后台]
+      summary: 群全体禁言开关（管理员）
+      description: |
+        成功 data = `{group_id, all_muted}`。错误(400)：`参数错误`、`群组不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, muted]
+              properties:
+                group_id:
+                  type: integer
+                muted:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        '200':
+          description: 已设置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [group_id, all_muted]
+                        properties:
+                          group_id:
+                            type: integer
+                          all_muted:
+                            type: integer
+                            enum: [0, 1]
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group_join:
+    post:
+      operationId: social_group_join
+      tags: [社区]
+      summary: 加入群聊（幂等）
+      description: |
+        已是成员时 already=1，不重复写系统消息。管理员加入时群角色为 owner，普通用户 member。
+        成功 data = `{group_id, joined:1, already(0/1), member_count}`。
+        错误(400)：`参数错误`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id]
+              properties:
+                group_id:
+                  type: integer
+      responses:
+        '200':
+          description: 加入结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [group_id, joined, already, member_count]
+                        properties:
+                          group_id:
+                            type: integer
+                          joined:
+                            type: integer
+                            const: 1
+                          already:
+                            type: integer
+                            enum: [0, 1]
+                          member_count:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group_leave:
+    post:
+      operationId: social_group_leave
+      tags: [社区]
+      summary: 退出群聊
+      description: |
+        删除成员行并写一条系统消息；最后一个成员/owner 也允许退出（不清群）。
+        成功 data = `{group_id, left:1, member_count}`。
+        错误(400)：`参数错误`、`群组不存在或已停用`、`你还不是群成员`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id]
+              properties:
+                group_id:
+                  type: integer
+      responses:
+        '200':
+          description: 已退出
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [group_id, left, member_count]
+                        properties:
+                          group_id:
+                            type: integer
+                          left:
+                            type: integer
+                            const: 1
+                          member_count:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group_images:
+    get:
+      operationId: social_group_images
+      tags: [社区]
+      summary: 群相册（分页）
+      description: |
+        未撤回且有 image 的群消息，id DESC。page 从 1 开始；page_size 1–60。
+        成功 data = `{list: GroupImage[], page, page_size, total, has_more}`。
+        错误(400)：`参数错误`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 60, default: 30}
+      responses:
+        '200':
+          description: 相册分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, page, page_size, total, has_more]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/GroupImage'
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+                          total:
+                            type: integer
+                          has_more:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_mute_set:
+    post:
+      operationId: social_mute_set
+      tags: [社区]
+      summary: 群消息免打扰开关
+      description: |
+        成功 data = `{group_id, muted}`。错误(400)：`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, muted]
+              properties:
+                group_id:
+                  type: integer
+                muted:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        '200':
+          description: 已设置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [group_id, muted]
+                        properties:
+                          group_id:
+                            type: integer
+                          muted:
+                            type: integer
+                            enum: [0, 1]
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/social_group_members:
+    get:
+      operationId: social_group_members
+      tags: [社区]
+      summary: 群成员列表（游客可看）
+      description: |
+        排序：owner → admin → member，同角色按 joined_at ASC, id ASC。
+        keyword 同时匹配 nickname/username。page_size 1–60。
+        成功 data = `{list: SocialGroupMember[], page, page_size, total, is_member, member_count}`。
+        错误(400)：`参数错误`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 60, default: 30}
+      responses:
+        '200':
+          description: 成员分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, page, page_size, total, is_member, member_count]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/SocialGroupMember'
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+                          total:
+                            type: integer
+                          is_member:
+                            type: integer
+                            enum: [0, 1]
+                          member_count:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_user_mute:
+    post:
+      operationId: admin_user_mute
+      tags: [社区, 后台]
+      summary: 禁言用户（群内或全站）
+      description: |
+        group_id=0 表示全站禁言；minutes 默认 60，0 = 永久，上限 432000（300 天）。
+        不能禁言管理员。会推送一条“你已被禁言”通知。
+        成功 data = `{user_id, group_id, until_at, left_text, reason}`（until_at 永久时为空串）。
+        错误(400)：`禁言原因不能超过 60 个字`、`用户不存在`、`不能禁言管理员`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: integer
+                group_id:
+                  type: integer
+                  default: 0
+                minutes:
+                  type: integer
+                  default: 60
+                reason:
+                  type: string
+                  maxLength: 60
+      responses:
+        '200':
+          description: 已禁言
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, group_id, until_at, left_text, reason]
+                        properties:
+                          user_id:
+                            type: integer
+                          group_id:
+                            type: integer
+                          until_at:
+                            type: string
+                          left_text:
+                            type: string
+                          reason:
+                            type: string
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_user_unmute:
+    post:
+      operationId: admin_user_unmute
+      tags: [社区, 后台]
+      summary: 解除禁言
+      description: |
+        成功 data = `{user_id, group_id, removed}`（removed 是删除的行数，0 表示本来没禁言）。
+        错误(400)：`参数错误`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: integer
+                group_id:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: 已解除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, group_id, removed]
+                        properties:
+                          user_id:
+                            type: integer
+                          group_id:
+                            type: integer
+                          removed:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

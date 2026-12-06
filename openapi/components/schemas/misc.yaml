@@ -1,0 +1,336 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 玩家/视频/UC/上报结构（被 paths 文件 $ref）
+  version: '1.0.0'
+components:
+  schemas:
+    PlayerProfile:
+      type: object
+      description: |
+        `player_cache_out()`。`qiu_id`/`uid` 都是**字符串**（DB 列 VARCHAR，且强制 (string)）。
+        `uid` 来自 rank_text（账号 id），不是排名数字；`rank` 才是排名。
+      required: [qiu_id, uid, username, avatar, rank, level, max_level, record, updated_at]
+      properties:
+        qiu_id:
+          type: string
+        uid:
+          type: string
+        username:
+          type: string
+        avatar:
+          type: string
+        rank:
+          type: integer
+        level:
+          type: string
+        max_level:
+          type: string
+        record:
+          type: [object, array]
+          description: 上游战绩 JSON，结构由上游决定（未确定）。
+        updated_at:
+          type: string
+    CrashReport:
+      type: object
+      description: 'crash_reports` 原始行（管理端列表，未做类型转换 → id 未确定）。'
+      required: [id, device, android_version, app_version, stack, ip, created_at]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定。
+        device:
+          type: string
+        android_version:
+          type: string
+        app_version:
+          type: string
+        stack:
+          type: string
+        ip:
+          type: string
+        created_at:
+          type: string
+    HarmReport:
+      type: object
+      description: 'harm_reports` 原始行（管理端列表，未做类型转换 → id/app_id/status 未确定）。'
+      required: [id, app_id, app_name, content, contact, status, ip, created_at]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定。
+        app_id:
+          type: [integer, string]
+          description: 未确定；0 = 未关联。
+        app_name:
+          type: string
+        content:
+          type: string
+        contact:
+          type: string
+        status:
+          type: [integer, string]
+          description: 未确定；0 = 未处理，1 = 已处理。
+        ip:
+          type: string
+        created_at:
+          type: string
+    VideoConfig:
+      type: object
+      description: 视频消息配置（`settings.video_config`，读取时已 clamp）。
+      required: [enabled, max_mb, total_limit_mb, keep_days, auto_clean]
+      properties:
+        enabled:
+          type: integer
+          enum: [0, 1]
+        max_mb:
+          type: integer
+          description: 单个视频上限，1–500。
+        total_limit_mb:
+          type: integer
+          description: 视频总容量上限，100–100000。
+        keep_days:
+          type: integer
+          description: 保留天数，0 = 不按天数清理。
+        auto_clean:
+          type: integer
+          enum: [0, 1]
+    VideoUsage:
+      type: object
+      required: [count, total_bytes, max_size, max_size_id, oldest_at, oldest_id, cleaned_count]
+      properties:
+        count:
+          type: integer
+        total_bytes:
+          type: integer
+        max_size:
+          type: integer
+        max_size_id:
+          type: integer
+        oldest_at:
+          type: string
+        oldest_id:
+          type: integer
+        cleaned_count:
+          type: integer
+    VideoCleanResult:
+      type: object
+      description: 清理结果。`deleted` 条数、`freed_bytes` 字节、`visited` 扫描条数、`skipped` 跳过原因。
+      required: [deleted, freed_bytes, visited, skipped]
+      properties:
+        deleted:
+          type: integer
+        freed_bytes:
+          type: integer
+        visited:
+          type: integer
+        skipped:
+          type: string
+    AdminVideoConfig:
+      type: object
+      description: 'admin_video_config_get` = VideoConfig + usage + server_upload_max_mb。'
+      allOf:
+        - $ref: '#/components/schemas/VideoConfig'
+        - type: object
+          required: [usage, server_upload_max_mb]
+          properties:
+            usage:
+              $ref: '#/components/schemas/VideoUsage'
+            server_upload_max_mb:
+              type: integer
+              description: 服务器实际允许的上传上限（MB），0 = 不限/无法识别。
+    AdminVideoConfigSet:
+      type: object
+      description: 'admin_video_config_set` 返回新配置 + usage（**没有** server_upload_max_mb）。'
+      allOf:
+        - $ref: '#/components/schemas/VideoConfig'
+        - type: object
+          required: [usage]
+          properties:
+            usage:
+              $ref: '#/components/schemas/VideoUsage'
+    AdminVideoUsage:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/VideoUsage'
+        - type: object
+          required: [total_mb, max_mb, config, server_upload_max_mb]
+          properties:
+            total_mb:
+              type: number
+            max_mb:
+              type: number
+            config:
+              $ref: '#/components/schemas/VideoConfig'
+            server_upload_max_mb:
+              type: integer
+    AdminVideoClean:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/VideoCleanResult'
+        - type: object
+          required: [mode, freed_mb, usage]
+          properties:
+            mode:
+              type: string
+              enum: [over_limit, all]
+            freed_mb:
+              type: number
+            usage:
+              $ref: '#/components/schemas/VideoUsage'
+    UcStatus:
+      type: object
+      description: |
+        `UcDrive::status()`。未登录时只有 `logged_in:false` 一个键；
+        已登录时有其余字段（login_time 是 Unix 秒）。
+      required: [logged_in]
+      properties:
+        logged_in:
+          type: boolean
+        login_time:
+          type: integer
+          description: Unix 秒；未登录时不存在。
+        nickname:
+          type: string
+        account:
+          type: string
+          description: 脱敏手机号。
+        cookie_len:
+          type: integer
+    UcQrCreate:
+      type: object
+      required: [token, qr_url, expires_in]
+      properties:
+        token:
+          type: string
+        qr_url:
+          type: string
+        expires_in:
+          type: integer
+          description: 秒（600）。
+    UcQrPoll:
+      type: object
+      description: 轮询结果；state=ok 时有 nickname，waiting/scanned 时可能有 uc_status/msg。
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [waiting, scanned, ok]
+        uc_status:
+          type: integer
+          description: UC 上游状态码，仅未成功时出现。
+        msg:
+          type: string
+          description: 上游提示，仅部分分支出现。
+        nickname:
+          type: string
+          description: state=ok 时出现。
+    UcCookieSet:
+      type: object
+      required: [verified, nickname]
+      properties:
+        verified:
+          type: boolean
+        nickname:
+          type: string
+    UcFile:
+      type: object
+      description: UC 分享文件（一层子目录会展开，展开项多一个 parent 文件名）。
+      required: [name, size, size_mb, isdir, fid, fid_token, ext, updated]
+      properties:
+        name:
+          type: string
+        size:
+          type: integer
+          description: 字节。
+        size_mb:
+          type: number
+          description: 保留两位小数。
+        isdir:
+          type: boolean
+        fid:
+          type: string
+        fid_token:
+          type: string
+        ext:
+          type: string
+          description: 小写扩展名（无扩展名为空串）。
+        updated:
+          type: string
+          description: 上游 updated_at 原值。
+        parent:
+          type: string
+          description: 子目录展开时才有：所属目录名。
+    UcSuggest:
+      type: object
+      description: 根据文件清单推断的建软件建议（服务端 heuristic）。
+      required: [file, name, version, size_mb, kind, has_apk, images, packages]
+      properties:
+        file:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        size_mb:
+          type: number
+        kind:
+          type: string
+          description: 主文件扩展名（apk/zip/rar/7z/xapk/apks，或空串）。
+        has_apk:
+          type: boolean
+        images:
+          type: array
+          items:
+            type: string
+        packages:
+          type: array
+          items:
+            type: string
+    UcResolve:
+      type: object
+      required: [share_key, stoken, files, suggest]
+      properties:
+        share_key:
+          type: string
+        stoken:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/UcFile'
+        suggest:
+          $ref: '#/components/schemas/UcSuggest'
+    UcImport:
+      type: object
+      description: 'uc_import` 导入结果。`apk` 为 null 表示没导入到安装包。'
+      required: [images, apk, errors]
+      properties:
+        images:
+          type: array
+          description: 已上传到对象存储的截图 URL（最多 15 张）。
+          items:
+            type: string
+        apk:
+          oneOf:
+            - type: object
+              required: [file, size_mb, package, version_name, version_code, icon_url]
+              properties:
+                file:
+                  type: string
+                size_mb:
+                  number
+                package:
+                  type: string
+                version_name:
+                  type: string
+                version_code:
+                  type: integer
+                  description: ApkParser 用 (int) 解析；缺失时 0。
+                icon_url:
+                  type: string
+                  description: 提取失败时为空串。
+            - type: 'null'
+        errors:
+          type: array
+          items:
+            type: string

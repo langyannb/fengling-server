@@ -1,0 +1,384 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 后台私聊与标签
+  version: '1.0.0'
+paths:
+  /api.php/admin_pm_conversations:
+    get:
+      operationId: admin_pm_conversations
+      tags: [后台私聊与标签]
+      summary: 后台私聊会话列表
+      description: |
+        按 last_message_id DESC, id DESC，page_size 1–100。keyword 匹配双方 nickname/username。
+        成功 data = `{list: AdminPmConversation[], total, page, page_size}`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: keyword
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 会话分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/AdminPmConversation'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_pm_messages:
+    get:
+      operationId: admin_pm_messages
+      tags: [后台私聊与标签]
+      summary: 后台私聊消息列表
+      description: |
+        id DESC，page_size 1–100。keyword 匹配 content。
+        成功 data = `{list: AdminPmMessage[], total, page, page_size}`。
+        错误(400)：`参数错误`、`会话不存在`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: conv_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: keyword
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 消息分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/AdminPmMessage'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_pm_message_delete:
+    post:
+      operationId: admin_pm_message_delete
+      tags: [后台私聊与标签]
+      summary: 删除单条私聊消息
+      description: |
+        删除后会重算该会话的 last_message_id/last_at。
+        成功 data = `{ok:true, deleted:1}`。错误(400)：`参数错误`、`消息不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, deleted]
+                        properties:
+                          ok:
+                            type: boolean
+                          deleted:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_pm_clear:
+    post:
+      operationId: admin_pm_clear
+      tags: [后台私聊与标签]
+      summary: 清空一个私聊会话
+      description: |
+        删除该会话全部消息并重置 last_message_id/last_at（会话行保留）。
+        成功 data = `{deleted}`。错误(400)：`请选择会话`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conv_id]
+              properties:
+                conv_id:
+                  type: integer
+      responses:
+        '200':
+          description: 已清空
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_user_tags_set:
+    post:
+      operationId: admin_user_tags_set
+      tags: [后台私聊与标签]
+      summary: 设置用户标签
+      description: |
+        tags 是字符串（支持逗号/顿号/空格分隔），服务端归一化为最多 5 个、每个 <=10 字。
+        成功 data = `{user_id, tags: string[]}`。
+        错误(400)：`参数错误`、`用户不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, tags]
+              properties:
+                user_id:
+                  type: integer
+                tags:
+                  type: string
+      responses:
+        '200':
+          description: 已设置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, tags]
+                        properties:
+                          user_id:
+                            type: integer
+                          tags:
+                            type: array
+                            items:
+                              type: string
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_tags:
+    get:
+      operationId: admin_tags
+      tags: [后台私聊与标签]
+      summary: 标签预设 + 已使用标签
+      description: |
+        成功 data = `{presets: string[], used: string[]}`。presets 来自 settings.user_tag_presets，
+        used 是当前 users.tags 里出现过的去重标签。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 标签集合
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [presets, used]
+                        properties:
+                          presets:
+                            type: array
+                            items: {type: string}
+                          used:
+                            type: array
+                            items: {type: string}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_tag_preset_save:
+    post:
+      operationId: admin_tag_preset_save
+      tags: [后台私聊与标签]
+      summary: 新增标签预设
+      description: |
+        已存在则不重复添加。成功 data = `{presets}`。
+        错误(400)：`标签不能为空`、`标签不能超过 10 个字`、`预设标签最多 30 个`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tag]
+              properties:
+                tag:
+                  type: string
+                  maxLength: 10
+      responses:
+        '200':
+          description: 保存后的预设
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [presets]
+                        properties:
+                          presets:
+                            type: array
+                            items: {type: string}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_tag_preset_delete:
+    post:
+      operationId: admin_tag_preset_delete
+      tags: [后台私聊与标签]
+      summary: 删除标签预设
+      description: '成功 data = `{presets}`。标签不存在也返回成功。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tag]
+              properties:
+                tag:
+                  type: string
+      responses:
+        '200':
+          description: 删除后的预设
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [presets]
+                        properties:
+                          presets:
+                            type: array
+                            items: {type: string}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

@@ -1,0 +1,174 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 用户结构（被 paths 文件 $ref）
+  version: '1.0.0'
+components:
+  schemas:
+    Tags:
+      type: array
+      description: 用户标签，来自 `users.tags`（逗号分隔），最多 5 个，每个 <= 10 字。
+      items:
+        type: string
+    User:
+      type: object
+      description: 'user_public()` 输出，用于登录/注册/我的账号/用户保存。'
+      required:
+        - id
+        - username
+        - nickname
+        - email
+        - email_verified
+        - avatar
+        - bio
+        - role
+        - is_active
+        - created_at
+        - tags
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        nickname:
+          type: string
+          description: 原值为空时可能是空串（user_public 不补 username）。
+        email:
+          type: string
+          description: 未设置时为空串 `""`（DB 中可能是 NULL）。
+        email_verified:
+          type: integer
+          enum: [0, 1]
+        avatar:
+          type: string
+        bio:
+          type: string
+        role:
+          type: string
+          description: 'user` 或 `admin`。schema.sql 旧默认值是 admin，install_account.php 已改为 user。'
+        is_active:
+          type: integer
+          enum: [0, 1]
+        created_at:
+          type: string
+          description: 'MySQL DATETIME/TIMESTAMP 文本，形如 "2026-01-01 12:00:00"；不是 Unix 时间戳。'
+        tags:
+          $ref: '#/components/schemas/Tags'
+    AdminUser:
+      description: 后台用户列表项 = User + 抽奖计数。
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required: [lottery_quota, lottery_drawn, lottery_left]
+          properties:
+            lottery_quota:
+              type: integer
+              description: '单独抽奖次数；-1 = 跟随活动默认。'
+            lottery_drawn:
+              type: integer
+            lottery_left:
+              type: integer
+              description: '仍可抽次数；每日/每周/总次数取最小值后的结果。'
+    UserBrief:
+      type: object
+      description: 私聊/群成员里嵌的用户摘要（`user_brief()`）。
+      required: [id, username, nickname, avatar, tags]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        nickname:
+          type: string
+          description: 原值为空时已由服务端补成 username。
+        avatar:
+          type: string
+        tags:
+          $ref: '#/components/schemas/Tags'
+    UserProfile:
+      type: object
+      description: |
+        `user_profile` 的 data。包含与当前登录者的关系、禁言状态。
+        注意 `message_count` 是该用户全站未撤回群消息数，不是某个群内的数量。
+      required:
+        - id
+        - username
+        - nickname
+        - avatar
+        - bio
+        - role
+        - created_at
+        - message_count
+        - same_groups
+        - is_me
+        - can_chat
+        - conv_id
+        - tags
+        - group_id
+        - muted
+        - mute_left
+        - mute_reason
+        - global_muted
+        - global_mute_left
+        - global_mute_reason
+        - is_admin_me
+        - can_mute
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        nickname:
+          type: string
+          description: 空昵称时回退为 username。
+        avatar:
+          type: string
+        bio:
+          type: string
+        role:
+          type: string
+        created_at:
+          type: string
+        message_count:
+          type: integer
+        same_groups:
+          type: integer
+          description: 与当前登录者共同出现过的群数量；未登录时为 0。
+        is_me:
+          type: integer
+          enum: [0, 1]
+        can_chat:
+          type: integer
+          enum: [0, 1]
+          description: 已登录且不是自己时为 1。
+        conv_id:
+          type: integer
+          description: 与当前登录者的私聊会话 id；未登录/是自己/尚无会话时为 0。
+        tags:
+          $ref: '#/components/schemas/Tags'
+        group_id:
+          type: integer
+          description: 请求里传入的 group_id（0 = 全站视角）。
+        muted:
+          type: integer
+          enum: [0, 1]
+          description: 在 group_id 指定的群里是否被禁言。
+        mute_left:
+          type: string
+          description: '如 "剩余 3 小时"、"永久"；未禁言时为空串。'
+        mute_reason:
+          type: string
+        global_muted:
+          type: integer
+          enum: [0, 1]
+        global_mute_left:
+          type: string
+        global_mute_reason:
+          type: string
+        is_admin_me:
+          type: integer
+          enum: [0, 1]
+          description: 当前请求者是否管理员。
+        can_mute:
+          type: integer
+          enum: [0, 1]
+          description: 当前请求者能否禁言目标（管理员、非自己、目标非管理员）。

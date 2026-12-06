@@ -1,0 +1,105 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 通用信封（被 paths 文件 $ref）
+  version: '1.0.0'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-token
+      description: |
+        `Authorization: Bearer <token>`。token 是 `bin2hex(random_bytes(32))`（64 位小写 hex），不是 JWT。
+        服务端同时兼容 `?token=` / JSON body `token` / POST `token` 字段（见 require_admin/current_user），
+        但客户端契约只应使用 Authorization 头；SSE 是唯一必须用 query `token` 的接口。
+    TokenQuery:
+      type: apiKey
+      in: query
+      name: token
+      description: 仅 SSE（action=stream）与旧客户端兼容用；新客户端不要依赖。
+    ReportKey:
+      type: apiKey
+      in: header
+      name: X-Report-Key
+      description: |
+        `player_report` 专用的上报密钥，不是用户 token。也可用 body/query 的 `key` 字段
+        （服务端优先读 HTTP_X_REPORT_KEY，再读 param('key')）。
+  schemas:
+    ApiOk:
+      type: object
+      required: [code, msg]
+      properties:
+        code:
+          type: integer
+          const: 0
+        msg:
+          type: string
+          description: |
+            成功时通常为空字符串 `""`（json_out 默认 msg=''），并非 "ok"。
+            仅 player_query 缓存命中返回 "ok"，上游失败但有缓存时返回 "cached"。
+        data:
+          description: 各 action 自己的结构，见对应 operation 的 200 响应。
+    ApiError:
+      type: object
+      required: [code, msg]
+      properties:
+        code:
+          type: integer
+          description: 业务码。参数/业务错误固定 1；鉴权 401；无权限 403；未知 action 404；服务器异常 500；UC 上游 502；限流 429；PHP 致命错误为 -1。
+          minimum: -1
+        msg:
+          type: string
+          description: 中文错误文案，客户端不要按文案做分支（401 建议只看 HTTP 状态与 code）。
+      description: 错误响应，**没有** data 字段。
+    EmptyData:
+      type: 'null'
+      description: 成功但 data 为 null。
+  responses:
+    BadRequest:
+      description: |
+        参数或业务校验失败。HTTP 400，响应 `{"code":1,"msg":"<中文>"}`。
+        个别 action 会显式使用其他 code（如 harm_report 的 429、player_report 的 401）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: |
+        HTTP 401，响应 `{"code":401,"msg":...}`。msg 可能是 `未登录`（完全没带 token）或
+        `登录已失效`（token 查不到/用户被禁用/SSE 未登录），客户端不要依赖文案。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: 'HTTP 403，响应 `{"code":403,"msg":...}`（admin 接口非管理员，或被封禁/禁言）。'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: 'HTTP 404，响应 `{"code":404,"msg":"未知操作: <action>"}`。'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    TooManyRequests:
+      description: 'HTTP 429，响应 `{"code":429,"msg":...}`（目前仅 harm_report 使用）。'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ServerError:
+      description: |
+        HTTP 500，响应 `{"code":500,"msg":"服务器错误: <异常信息> @ <文件>:<行>"}`；
+        PHP 致命错误由 shutdown handler 返回 `{"code":-1,"msg":"服务器错误: ..."}`（code 为 -1，HTTP 500）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    BadGateway:
+      description: 'HTTP 502，响应 `{"code":502,"msg":...}`（UC 上游接口异常）。'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'

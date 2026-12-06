@@ -1,0 +1,1144 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 基础业务（分类/软件/链接/轮播/上传/版本/视频）
+  version: '1.0.0'
+paths:
+  /api.php/logout:
+    post:
+      operationId: logout
+      tags: [基础业务]
+      summary: 退出登录（删除当前 token 会话）
+      description: |
+        **只读取 body/query 的 `token` 字段，不解析 Authorization 头**。
+        带 Authorization 但不带 token 字段时不会删除任何会话，仍返回成功。
+        传了 token 则删 sessions 里该 token，并在 users.token 等于它时置 NULL。
+        成功 data = null。
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: 'null'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/categories:
+    get:
+      operationId: categories
+      tags: [基础业务]
+      summary: 分类列表（公开）
+      description: |
+        直接返回 `SELECT *` 的数组，按 parent_id ASC, sort_order ASC, id ASC；无分页。
+        成功 data = Category[]（顶层是数组，不是 `{list}`）。
+      security: []
+      responses:
+        '200':
+          description: 分类数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/content.yaml#/components/schemas/Category'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/category_create:
+    post:
+      operationId: category_create
+      tags: [基础业务]
+      summary: 新建分类（管理员）
+      description: |
+        成功 data = `{id}`。错误(400)：`分类名不能为空`、`父分类不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                parent_id: {type: integer, default: 0}
+                color: {type: string, default: '#4C6FFF'}
+                icon: {type: string, default: ''}
+                sort_order: {type: integer, default: 0}
+      responses:
+        '200':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/category_update:
+    post:
+      operationId: category_update
+      tags: [基础业务]
+      summary: 更新分类（管理员，只改提交字段）
+      description: |
+        成功 data = null。错误(400)：`父分类不能是自己`、`没有要更新的字段`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+                name: {type: string}
+                parent_id: {type: integer}
+                color: {type: string}
+                icon: {type: string}
+                sort_order: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/category_delete:
+    post:
+      operationId: category_delete
+      tags: [基础业务]
+      summary: 删除分类（管理员）
+      description: |
+        子分类会被提升为顶级（parent_id=0），不级联删除。成功 data = null。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/apps:
+    get:
+      operationId: apps
+      tags: [基础业务]
+      summary: 软件列表（公开，无分页）
+      description: |
+        成功 data = App[]（顶层数组，不是 `{list,total}`）。
+        include_inactive=1 只有管理员才生效；普通请求强制 is_active=1。
+        分类过滤：父分类会包含其所有子分类；pack_id 非 null 时改查该整合包子项。
+        排序：is_top DESC → 未过期的「新」→ release_date/created_at DESC → id DESC。
+        contributor_qq 仅管理员可见（普通响应里没有该键）。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: category_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: pack_id
+          in: query
+          schema: {type: integer}
+          description: 传了就只返回 pack_id 匹配的项（0 = 无父包）。
+        - name: include_inactive
+          in: query
+          schema: {type: integer, enum: [0, 1], default: 0}
+      responses:
+        '200':
+          description: 软件数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/content.yaml#/components/schemas/App'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/app_detail:
+    get:
+      operationId: app_detail
+      tags: [基础业务]
+      summary: 软件详情（公开）
+      description: |
+        成功 data = AppDetail（含 pan_links/pack_items/parent_pack）。
+        include_inactive=1 只有管理员才生效。contributor_qq 仅管理员可见。
+        错误(400)：`软件不存在`。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: include_inactive
+          in: query
+          schema: {type: integer, enum: [0, 1], default: 0}
+      responses:
+        '200':
+          description: 软件详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/AppDetail'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/app_create:
+    post:
+      operationId: app_create
+      tags: [基础业务]
+      summary: 新建软件（管理员）
+      description: |
+        name 必填。screenshots 要以 **JSON 数组字符串** 写入（服务端原样入库）。
+        new_flag=1 时置 new_until=now+3 天；不传则不加「新」标。
+        成功 data = `{id}`。错误(400)：`软件名不能为空`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                category_id: {type: integer}
+                icon: {type: string}
+                version: {type: string}
+                description: {type: string}
+                screenshots:
+                  type: string
+                  description: JSON 数组文本，如 `["https://..."]`。
+                contributor_qq: {type: string}
+                package_name: {type: string}
+                rating: {type: number}
+                sort_order: {type: integer}
+                pack_id: {type: integer}
+                is_top: {type: integer, enum: [0, 1]}
+                is_featured: {type: integer, enum: [0, 1]}
+                release_date: {type: string, description: 'YYYY-MM-DD 或空串'}
+                new_flag: {type: integer, enum: [0, 1]}
+      responses:
+        '200':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/app_update:
+    post:
+      operationId: app_update
+      tags: [基础业务]
+      summary: 更新软件（管理员，只改提交字段）
+      description: |
+        可更新字段：name, category_id, icon, version, description, screenshots, package_name,
+        rating, sort_order, is_active, pack_id, is_top, is_featured, contributor_qq, release_date。
+        new_flag=1 标新 3 天；new_flag=0 立即取消；不传不动。
+        成功 data = null。错误(400)：`没有要更新的字段`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+                name: {type: string}
+                category_id: {type: integer}
+                icon: {type: string}
+                version: {type: string}
+                description: {type: string}
+                screenshots: {type: string}
+                package_name: {type: string}
+                rating: {type: number}
+                sort_order: {type: integer}
+                is_active: {type: integer, enum: [0, 1]}
+                pack_id: {type: integer}
+                is_top: {type: integer, enum: [0, 1]}
+                is_featured: {type: integer, enum: [0, 1]}
+                contributor_qq: {type: string}
+                release_date: {type: string}
+                new_flag: {type: integer, enum: [0, 1]}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/app_delete:
+    post:
+      operationId: app_delete
+      tags: [基础业务]
+      summary: 删除软件（管理员）
+      description: |
+        删除 apps 行并删除其 pan_links；不清理点击统计。成功 data = null。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/link_create:
+    post:
+      operationId: link_create
+      tags: [基础业务]
+      summary: 新建网盘链接（管理员）
+      description: |
+        成功 data = `{id}`。错误(400)：`链接地址不能为空`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                app_id: {type: integer}
+                label: {type: string, default: UC网盘}
+                url: {type: string}
+                pan_type: {type: string, default: uc}
+                password: {type: string, default: ''}
+      responses:
+        '200':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/link_update:
+    post:
+      operationId: link_update
+      tags: [基础业务]
+      summary: 更新网盘链接（管理员）
+      description: |
+        可更新 pan_type/label/url/password/sort_order。成功 data = null。
+        错误(400)：`没有要更新的字段`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+                pan_type: {type: string}
+                label: {type: string}
+                url: {type: string}
+                password: {type: string}
+                sort_order: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/link_delete:
+    post:
+      operationId: link_delete
+      tags: [基础业务]
+      summary: 删除网盘链接（管理员）
+      description: '成功 data = null。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/link_click:
+    post:
+      operationId: link_click
+      tags: [基础业务]
+      summary: 记录链接点击并返回真实地址
+      description: |
+        匿名。记录 clicks 行并给 apps.download_count +1。
+        成功 data = `{url, password}`。错误(400)：`链接不存在`（不存在或已停用）。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 链接信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [url, password]
+                        properties:
+                          url: {type: string}
+                          password: {type: string}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/upload:
+    post:
+      operationId: upload
+      tags: [基础业务]
+      summary: 上传图片/APK（管理员）
+      description: |
+        表单 `file`；默认只允许 jpg/jpeg/png/gif/webp（<=10MB，图片压到 1600 宽）；
+        `type=apk` 时只允许 .apk（<=200MB）。上传到对象存储，不落盘。
+        成功 data = `{url, filename, size}`（filename 是对象 key）。
+        错误(400)：`未收到文件`、`不支持的文件类型: <ext>`、`文件不能超过 10MB/200MB`、
+        `读取文件失败`、`上传对象存储失败`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                type:
+                  type: string
+                  enum: ['', apk]
+                  default: ''
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [url, filename, size]
+                        properties:
+                          url: {type: string}
+                          filename: {type: string}
+                          size: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/banners:
+    get:
+      operationId: banners
+      tags: [基础业务]
+      summary: 轮播图列表（公开）
+      description: |
+        只返回 is_active=1，按 sort_order ASC, id ASC。成功 data = Banner[]（顶层数组）。
+      security: []
+      responses:
+        '200':
+          description: 轮播数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/content.yaml#/components/schemas/Banner'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/banner_create:
+    post:
+      operationId: banner_create
+      tags: [基础业务]
+      summary: 新建轮播（管理员）
+      description: '成功 data = `{id}`。无业务校验错误。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                image: {type: string}
+                title: {type: string}
+                app_id: {type: integer}
+                url: {type: string}
+                sort_order: {type: integer, default: 0}
+                is_active: {type: integer, enum: [0, 1], default: 1}
+      responses:
+        '200':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id: {type: integer}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/banner_update:
+    post:
+      operationId: banner_update
+      tags: [基础业务]
+      summary: 更新轮播（管理员）
+      description: '成功 data = null。错误(400)：`没有要更新的字段`。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+                image: {type: string}
+                title: {type: string}
+                app_id: {type: integer}
+                url: {type: string}
+                sort_order: {type: integer}
+                is_active: {type: integer, enum: [0, 1]}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/banner_delete:
+    post:
+      operationId: banner_delete
+      tags: [基础业务]
+      summary: 删除轮播（管理员）
+      description: '成功 data = null。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/stats:
+    get:
+      operationId: stats
+      tags: [基础业务]
+      summary: 统计（管理员）
+      description: |
+        成功 data = Stats。top_links 的 id/cnt 未显式转换（未确定）。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/Stats'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/upload_apk:
+    post:
+      operationId: upload_apk
+      tags: [基础业务]
+      summary: 上传 APK（管理员，流式到对象存储）
+      description: |
+        只接受 .apk，<=200MB。成功 data = `{url, size}`。
+        错误(400)：`未收到文件`、`上传错误: <code>`、`文件大小无效 (最大 200MB)`、
+        `仅支持 .apk 文件`、`读取文件失败`、`上传对象存储失败 (HTTP <code>)`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [url, size]
+                        properties:
+                          url: {type: string}
+                          size: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/version_update:
+    post:
+      operationId: version_update
+      tags: [基础业务]
+      summary: 发布客户端新版本（管理员）
+      description: |
+        写入 settings.latest_version。size_mb 未填且 url 指向本站/S3 时会自动 HEAD/取文件大小；
+        release_date 为空时用当天。成功 data = null。错误(400)：`版本号不能为空`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: string}
+                url: {type: string}
+                update_log: {type: string}
+                update_mode: {type: string, enum: [internal, external], default: internal}
+                force_update: {type: integer, enum: [0, 1], default: 0}
+                size_mb: {type: number, default: 0}
+                release_date: {type: string, description: 'YYYY-MM-DD；空则当天'}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/about_config_get:
+    get:
+      operationId: about_config_get
+      tags: [基础业务]
+      summary: 关于页配置（公开）
+      description: '成功 data = AboutConfig（DB 缺键时用默认值补齐）。'
+      security: []
+      responses:
+        '200':
+          description: 关于页配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/AboutConfig'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/about_config_set:
+    post:
+      operationId: about_config_set
+      tags: [基础业务]
+      summary: 保存关于页配置（管理员）
+      description: |
+        未提交的字段存为空串（会覆盖旧值）。成功 data = null。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                qq_group: {type: string}
+                qq_key: {type: string}
+                qq_url: {type: string}
+                qq_channel: {type: string}
+                website: {type: string}
+                github: {type: string}
+                feedback: {type: string}
+                donate: {type: string}
+                banner_text: {type: string}
+                banner_sub: {type: string}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/version:
+    get:
+      operationId: version
+      tags: [基础业务]
+      summary: 版本检测（公开）
+      description: |
+        成功 data = VersionInfo。settings 没有 latest_version 行时，
+        force_update/size_mb/release_date 输出 null（PHP 未定义变量）。
+      security: []
+      responses:
+        '200':
+          description: 版本信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/VersionInfo'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_video_config_get:
+    get:
+      operationId: admin_video_config_get
+      tags: [基础业务, 后台]
+      summary: 读取视频配置 + 占用（管理员）
+      description: '成功 data = AdminVideoConfig（config + usage + server_upload_max_mb）。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 视频配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/AdminVideoConfig'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_video_config_set:
+    post:
+      operationId: admin_video_config_set
+      tags: [基础业务, 后台]
+      summary: 保存视频配置（管理员）
+      description: |
+        成功 data = 新配置 + usage（AdminVideoConfigSet，无 server_upload_max_mb）。
+        错误(400)：`单个视频上限不能小于 1MB`、`单个视频不能超过 500MB`、
+        `单个视频上限不能超过服务器上传上限 (<n>MB), 请先调大 php.ini 的 upload_max_filesize`、
+        `总容量上限不能小于 100MB`、`总容量上限不能超过 100000MB`、`总容量上限不能小于单个视频上限`、
+        `保留天数不能为负数`、`保留天数不能超过 3650 天`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: integer, enum: [0, 1]}
+                max_mb: {type: integer, minimum: 1, maximum: 500}
+                total_limit_mb: {type: integer, minimum: 100, maximum: 100000}
+                keep_days: {type: integer, minimum: 0, maximum: 3650}
+                auto_clean: {type: integer, enum: [0, 1]}
+      responses:
+        '200':
+          description: 保存后的配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/AdminVideoConfigSet'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_video_usage:
+    get:
+      operationId: admin_video_usage
+      tags: [基础业务, 后台]
+      summary: 视频占用统计（管理员）
+      description: '成功 data = AdminVideoUsage（usage + total_mb + max_mb + config + server_upload_max_mb）。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 占用统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/AdminVideoUsage'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_video_clean:
+    post:
+      operationId: admin_video_clean
+      tags: [基础业务, 后台]
+      summary: 清理视频（管理员）
+      description: |
+        mode=over_limit 按总容量裁掉最旧；mode=all 清空全部视频（消息保留，video 置空并追加 [视频已清理]）。
+        手动清理不受 auto_clean 限制。
+        成功 data = AdminVideoClean（deleted/freed_bytes/visited/skipped + mode/freed_mb/usage）。
+        错误(400)：`清理模式不合法`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum: [over_limit, all]
+                  default: over_limit
+      responses:
+        '200':
+          description: 清理结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/AdminVideoClean'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

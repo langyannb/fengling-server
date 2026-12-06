@@ -1,0 +1,609 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 社交/私聊/通知结构（被 paths 文件 $ref）
+  version: '1.0.0'
+components:
+  schemas:
+    SocialLastMessage:
+      type: object
+      description: 群列表里的最后一条未撤回消息（`social_group_public` 精简版，**不含 video_size**）。
+      required: [id, user_id, nickname, content, image, msg_type, video, video_w, video_h, video_duration, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        nickname:
+          type: string
+          description: 空昵称时已由服务端回退为 username。
+        content:
+          type: string
+          description: 已撤回的消息不会出现在 last_message 里（查询时过滤）。
+        image:
+          type: string
+        msg_type:
+          type: string
+          description: '`""` / `text` / `system` / `video`。'
+        video:
+          type: string
+        video_w:
+          type: integer
+        video_h:
+          type: integer
+        video_duration:
+          type: integer
+        created_at:
+          type: string
+    SocialGroup:
+      type: object
+      description: |
+        `social_group_public()`。同一结构用于 social_groups / social_group / admin_groups。
+        注意 `member_count` 实际读 social_group_members 表（不是消息里的去重用户），
+        `message_count` 才是消息总数（管理端列表包含已撤回，公开列表也包含）。
+      required:
+        - id
+        - name
+        - icon
+        - description
+        - notice
+        - member_count
+        - is_member
+        - message_count
+        - sort_order
+        - is_active
+        - all_muted
+        - created_at
+        - muted
+        - unread
+        - first_unread_id
+        - last_message
+        - last_time
+        - at_me
+        - at_me_first
+        - at_all
+        - at_all_first
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        icon:
+          type: string
+        description:
+          type: string
+        notice:
+          type: string
+        member_count:
+          type: integer
+        is_member:
+          type: integer
+          enum: [0, 1]
+          description: 游客为 0。
+        message_count:
+          type: integer
+        sort_order:
+          type: integer
+        is_active:
+          type: integer
+          enum: [0, 1]
+        all_muted:
+          type: integer
+          enum: [0, 1]
+          description: 1 = 全体禁言（管理员仍可发言）。
+        created_at:
+          type: string
+        muted:
+          type: integer
+          enum: [0, 1]
+          description: 当前用户对该群的免打扰状态。
+        unread:
+          type: integer
+          description: 当前用户在群内的未读数（不含自己发的、已撤回、system 消息）。
+        first_unread_id:
+          type: integer
+        last_message:
+          oneOf:
+            - $ref: '#/components/schemas/SocialLastMessage'
+            - type: 'null'
+        last_time:
+          type: string
+          description: 最后一条消息时间；无消息为空串。
+        at_me:
+          type: integer
+        at_me_first:
+          type: integer
+        at_all:
+          type: integer
+        at_all_first:
+          type: integer
+    SocialGroupAdmin:
+      type: object
+      description: 'social_group` 的 admins 项（原始行，id 未显式转换 → 未确定）。'
+      required: [id, nickname, username]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定。
+        nickname:
+          type: [string, 'null']
+        username:
+          type: string
+    SocialMessage:
+      type: object
+      description: |
+        `social_msg_public()`。撤回后 content/image/video/引用内容被清空、尺寸置 0，
+        但 `is_recalled=1` 保留；`at` 里 0 表示 @所有人。
+        `group_name` 只在 admin_social_messages 里有实际值，其他接口为空串。
+      required:
+        - id
+        - group_id
+        - group_name
+        - user_id
+        - nickname
+        - avatar
+        - role
+        - tags
+        - msg_type
+        - content
+        - image
+        - image_w
+        - image_h
+        - video
+        - video_w
+        - video_h
+        - video_duration
+        - video_size
+        - at
+        - quote_id
+        - quote_nickname
+        - quote_content
+        - is_recalled
+        - created_at
+        - time_text
+      properties:
+        id:
+          type: integer
+        group_id:
+          type: integer
+        group_name:
+          type: string
+        user_id:
+          type: integer
+        nickname:
+          type: string
+        avatar:
+          type: string
+        role:
+          type: string
+          description: 发送者的**全站**角色（user/admin），不是群角色。
+        tags:
+          $ref: 'user.yaml#/components/schemas/Tags'
+        msg_type:
+          type: string
+          description: '`""` / `text` / `system` / `video`。system 消息不进未读。'
+        content:
+          type: string
+        image:
+          type: string
+        image_w:
+          type: integer
+        image_h:
+          type: integer
+        video:
+          type: string
+        video_w:
+          type: integer
+        video_h:
+          type: integer
+        video_duration:
+          type: integer
+          description: 秒。
+        video_size:
+          type: integer
+          description: 字节。
+        at:
+          type: array
+          items:
+            type: integer
+          description: 被 @ 的用户 id；0 表示所有人。
+        quote_id:
+          type: integer
+          description: 0 = 非引用。
+        quote_nickname:
+          type: string
+        quote_content:
+          type: string
+        is_recalled:
+          type: integer
+          enum: [0, 1]
+        created_at:
+          type: string
+        time_text:
+          type: string
+          description: 'HH:MM，仅用于展示。'
+    SocialGroupMember:
+      type: object
+      description: |
+        `social_group_members` 列表项 = user_brief + 群角色 + 禁言状态。
+        注意 `role` 被覆写成**群角色** owner/admin/member；全站角色在 `global_role`。
+      required:
+        - id
+        - username
+        - nickname
+        - avatar
+        - tags
+        - role
+        - group_role
+        - joined_at
+        - global_role
+        - is_admin
+        - muted
+        - mute_left
+        - mute_reason
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        tags:
+          $ref: 'user.yaml#/components/schemas/Tags'
+        role:
+          type: string
+          enum: [owner, admin, member]
+          description: 群角色（不是全站角色）。
+        group_role:
+          type: string
+          enum: [owner, admin, member]
+        joined_at:
+          type: string
+        global_role:
+          type: string
+          description: 全站角色 user/admin。
+        is_admin:
+          type: integer
+          enum: [0, 1]
+          description: 全站管理员标记。
+        muted:
+          type: integer
+          enum: [0, 1]
+        mute_left:
+          type: string
+        mute_reason:
+          type: string
+    AdminGroupMember:
+      type: object
+      description: |
+        `admin_group_members` 列表项。与 SocialGroupMember 相比**没有** muted/mute_left/mute_reason，
+        且 role/group_role 同样表示群角色。
+      required: [id, username, nickname, avatar, tags, role, group_role, joined_at, global_role, is_admin]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        tags:
+          $ref: 'user.yaml#/components/schemas/Tags'
+        role:
+          type: string
+          enum: [owner, admin, member]
+        group_role:
+          type: string
+          enum: [owner, admin, member]
+        joined_at:
+          type: string
+        global_role:
+          type: string
+        is_admin:
+          type: integer
+          enum: [0, 1]
+    GroupImage:
+      type: object
+      description: 群相册项（未撤回且有 image 的群消息）。
+      required: [id, user_id, nickname, username, avatar, image, image_w, image_h, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        nickname:
+          type: string
+        username:
+          type: string
+        avatar:
+          type: string
+        image:
+          type: string
+        image_w:
+          type: integer
+        image_h:
+          type: integer
+        created_at:
+          type: string
+    PmMessage:
+      type: object
+      description: |
+        `pm_msg_public()`。**注意 `user_id` 表示发送者（DB 的 from_user）**，
+        接收者在 `to_user`；`mine` 是相对当前登录者。
+      required:
+        - id
+        - conv_id
+        - user_id
+        - to_user
+        - content
+        - image
+        - image_w
+        - image_h
+        - msg_type
+        - video
+        - video_w
+        - video_h
+        - video_duration
+        - video_size
+        - is_recalled
+        - mine
+        - created_at
+      properties:
+        id:
+          type: integer
+        conv_id:
+          type: integer
+        user_id:
+          type: integer
+          description: 发送者 id（= from_user）。
+        to_user:
+          type: integer
+        content:
+          type: string
+        image:
+          type: string
+        image_w:
+          type: integer
+        image_h:
+          type: integer
+        msg_type:
+          type: string
+          description: '`""` / `video`。'
+        video:
+          type: string
+        video_w:
+          type: integer
+        video_h:
+          type: integer
+        video_duration:
+          type: integer
+        video_size:
+          type: integer
+        is_recalled:
+          type: integer
+          enum: [0, 1]
+        mine:
+          type: integer
+          enum: [0, 1]
+        created_at:
+          type: string
+    PmOther:
+      type: object
+      description: pm_messages 里的对方资料（含 bio/role/created_at，比 user_brief 多）。
+      required: [id, username, nickname, avatar, bio, role, created_at, tags]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        bio:
+          type: string
+        role:
+          type: string
+        created_at:
+          type: string
+        tags:
+          $ref: 'user.yaml#/components/schemas/Tags'
+    PmConversation:
+      type: object
+      required: [conv_id, user, last, last_time, unread, first_unread_id]
+      properties:
+        conv_id:
+          type: integer
+        user:
+          $ref: 'user.yaml#/components/schemas/UserBrief'
+        last:
+          oneOf:
+            - $ref: '#/components/schemas/PmMessage'
+            - type: 'null'
+          description: 最后一条消息；被撤回的消息仍会返回（is_recalled=1）。
+        last_time:
+          type: string
+        unread:
+          type: integer
+        first_unread_id:
+          type: integer
+    Notification:
+      type: object
+      description: '`notify_public()`，客户端通知列表用。'
+      required: [id, title, content, type, link, is_read, created_at]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        content:
+          type: string
+        type:
+          type: string
+          description: '`system` / `admin` / `social` / `pm` / `lottery`。'
+        link:
+          type: string
+          description: '深链，如 `msg:<gid>:<mid>`、`pm:<conv>:<mid>`、`notice:<gid>`；可能为空串。'
+        is_read:
+          type: integer
+          enum: [0, 1]
+        created_at:
+          type: string
+    AdminNotificationRow:
+      type: object
+      description: |
+        `admin_notification_list` **直接返回原始 notifications 行**（未走 notify_public），
+        并附加 nickname/username/user_name。id/user_id/is_read 未显式转换 → 类型未确定。
+      required: [id, user_id, title, content, type, link, is_read, created_at, nickname, username, user_name]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定。
+        user_id:
+          type: [integer, string]
+          description: 未确定。
+        title:
+          type: string
+        content:
+          type: [string, 'null']
+        type:
+          type: string
+        link:
+          type: string
+        is_read:
+          type: [integer, string]
+          description: 未确定。
+        created_at:
+          type: string
+        nickname:
+          type: [string, 'null']
+        username:
+          type: [string, 'null']
+        user_name:
+          type: string
+    AdminPmConversation:
+      type: object
+      required: [id, user_a, user_b, message_count, last_content, last_image, last_at, created_at]
+      properties:
+        id:
+          type: integer
+        user_a:
+          $ref: 'user.yaml#/components/schemas/UserBrief'
+        user_b:
+          $ref: 'user.yaml#/components/schemas/UserBrief'
+        message_count:
+          type: integer
+        last_content:
+          type: string
+        last_image:
+          type: string
+        last_at:
+          type: string
+        created_at:
+          type: string
+    AdminPmMessage:
+      type: object
+      description: 管理端私聊消息；字段名用 from_user/to_user（与客户端 PmMessage 的 user_id 不同）。
+      required: [id, conv_id, from_user, to_user, from_name, to_name, content, image, msg_type, video, is_recalled, created_at]
+      properties:
+        id:
+          type: integer
+        conv_id:
+          type: integer
+        from_user:
+          type: integer
+        to_user:
+          type: integer
+        from_name:
+          type: string
+        to_name:
+          type: string
+        content:
+          type: string
+        image:
+          type: string
+        msg_type:
+          type: string
+        video:
+          type: string
+        is_recalled:
+          type: integer
+        created_at:
+          type: string
+    SsePmEvent:
+      type: object
+      description: 'SSE `event: pm` 的 data。'
+      required: [id, conv_id, from_user, nickname, username, content, image, msg_type, video, video_w, video_h, video_duration, video_size, created_at]
+      properties:
+        id:
+          type: integer
+        conv_id:
+          type: integer
+        from_user:
+          type: integer
+        nickname:
+          type: string
+        username:
+          type: string
+        content:
+          type: string
+        image:
+          type: string
+        msg_type:
+          type: string
+        video:
+          type: string
+        video_w:
+          type: integer
+        video_h:
+          type: integer
+        video_duration:
+          type: integer
+        video_size:
+          type: integer
+        created_at:
+          type: string
+    SseGroupEvent:
+      type: object
+      description: 'SSE `event: group` 的 data。'
+      required: [id, group_id, group_name, user_id, nickname, content, image, video, video_w, video_h, video_duration, video_size, at_me, at_all, muted, msg_type, created_at]
+      properties:
+        id:
+          type: integer
+        group_id:
+          type: integer
+        group_name:
+          type: string
+        user_id:
+          type: integer
+        nickname:
+          type: string
+        content:
+          type: string
+        image:
+          type: string
+        video:
+          type: string
+        video_w:
+          type: integer
+        video_h:
+          type: integer
+        video_duration:
+          type: integer
+        video_size:
+          type: integer
+        at_me:
+          type: integer
+          enum: [0, 1]
+        at_all:
+          type: integer
+          enum: [0, 1]
+        muted:
+          type: integer
+          enum: [0, 1]
+        msg_type:
+          type: string
+        created_at:
+          type: string

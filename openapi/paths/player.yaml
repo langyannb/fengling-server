@@ -1,0 +1,362 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 玩家查询
+  version: '1.0.0'
+paths:
+  /api.php/player_query:
+    post:
+      operationId: player_query
+      tags: [玩家查询]
+      summary: 按球球号/uid/用户名查询玩家（带缓存）
+      description: |
+        匿名。先查 player_cache（qiu_id → rank_text → username），缓存未过期直接返回并带
+        `Cache-Control: public, max-age=60`；否则请求上游（若管理员配置了 player_api）。
+        成功 data = PlayerProfile；msg 可能是 `ok`（缓存命中）或 `cached`（上游失败但有旧缓存）。
+        错误(400/code 1)：`请输入球球号或用户名`、`查询内容过长`、
+        `还没有这个账号的数据，等游戏内上报后再查`。
+        max_age 会被 clamp 到 60–86400。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  maxLength: 40
+                max_age:
+                  type: integer
+                  default: 600
+                  description: 缓存允许的最大年龄（秒），clamp 60–86400。
+      responses:
+        '200':
+          description: 玩家资料
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/PlayerProfile'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/player_report:
+    post:
+      operationId: player_report
+      tags: [玩家查询]
+      summary: 游戏客户端上报玩家数据
+      description: |
+        **不是用户登录鉴权**：必须带 `X-Report-Key` 头（或 `key` 参数），与服务端
+        settings.player_report_key 比对。请求体字段名宽松，服务端 player_normalize 接受
+        qiu_id/uid/id/player_id、username/nickname/name、avatar/head/head_url/avatar_url、
+        rank/rank_no/ranking、uid/rank_text、level/duanwei、max_level/max_duanwei、
+        record/records/zhanji。成功 data = 归一化后的 PlayerProfile。
+        错误：HTTP 401/code 401 `上报密钥不正确`；HTTP 400/code 1 `缺少球号`。
+      security:
+        - ReportKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: 至少包含球球号字段（qiu_id/uid/id/player_id 之一）。
+      responses:
+        '200':
+          description: 上报并写入缓存后的资料
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/PlayerProfile'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_player_api_get:
+    get:
+      operationId: admin_player_api_get
+      tags: [玩家查询, 后台]
+      summary: 读取玩家查询上游配置
+      description: |
+        成功 data = `{config}`。未配置时 config 为 `{}`（PHP 空对象，JSON 里仍是 `{}`）。
+        config 结构：`{url: string, headers?: object}`。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 上游配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [config]
+                        properties:
+                          config:
+                            type: object
+                            properties:
+                              url:
+                                type: string
+                              headers:
+                                type: object
+                                additionalProperties: true
+                                description: 任意请求头键值；值按字符串拼接。
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_player_api_set:
+    post:
+      operationId: admin_player_api_set
+      tags: [玩家查询, 后台]
+      summary: 设置玩家查询上游配置
+      description: |
+        url 为空表示停用上游（只用缓存）；headers 是对象。成功 data = `{config}`。
+        错误(400/code 1)：`URL 必须以 http(s):// 开头`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  description: 可含 `{query}` 占位符。
+                headers:
+                  type: object
+                  additionalProperties: true
+                  description: 任意请求头键值；值按字符串拼接。
+      responses:
+        '200':
+          description: 已保存
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [config]
+                        properties:
+                          config:
+                            type: object
+                            properties:
+                              url:
+                                type: string
+                              headers:
+                                type: object
+                                additionalProperties: true
+                                description: 任意请求头键值；值按字符串拼接。
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_player_cache_set:
+    post:
+      operationId: admin_player_cache_set
+      tags: [玩家查询, 后台]
+      summary: 手动写入一条玩家缓存
+      description: |
+        record 是任意 JSON（对象/数组）。qiu_id 必填。成功 data = 读回后的 PlayerProfile。
+        错误(400/code 1)：`缺少 qiu_id`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qiu_id]
+              properties:
+                qiu_id:
+                  type: string
+                username:
+                  type: string
+                avatar:
+                  type: string
+                rank:
+                  type: integer
+                  default: 0
+                rank_text:
+                  type: string
+                level:
+                  type: string
+                max_level:
+                  type: string
+                record:
+                  type: [object, array]
+      responses:
+        '200':
+          description: 写入后的资料
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/PlayerProfile'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_player_cache_delete:
+    post:
+      operationId: admin_player_cache_delete
+      tags: [玩家查询, 后台]
+      summary: 删除一条玩家缓存
+      description: '成功 data = `{deleted: 1}`。错误(400/code 1)：`缺少 qiu_id`。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qiu_id]
+              properties:
+                qiu_id:
+                  type: string
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted:
+                            type: integer
+                            const: 1
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_player_report_key_get:
+    get:
+      operationId: admin_player_report_key_get
+      tags: [玩家查询, 后台]
+      summary: 读取（必要时生成）上报密钥
+      description: '成功 data = `{key}`；settings 里没有时自动生成 32 位 hex 并保存。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 上报密钥
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [key]
+                        properties:
+                          key:
+                            type: string
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_player_report_key_set:
+    post:
+      operationId: admin_player_report_key_set
+      tags: [玩家查询, 后台]
+      summary: 设置上报密钥
+      description: 'key 至少 16 位。成功 data = `{key}`。错误(400/code 1)：`密钥至少 16 位`。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  minLength: 16
+      responses:
+        '200':
+          description: 已保存
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [key]
+                        properties:
+                          key:
+                            type: string
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

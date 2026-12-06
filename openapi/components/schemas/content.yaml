@@ -1,0 +1,376 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 内容/基础业务结构（被 paths 文件 $ref）
+  version: '1.0.0'
+components:
+  schemas:
+    Category:
+      type: object
+      description: |
+        `categories` 直接返回 `SELECT *` 的原始行，**没有做类型转换**。
+        id/parent_id/sort_order 的 JSON 类型由 PDO 驱动决定（mysqlnd 通常是 integer），
+        因此这里标为 integer-or-string（未确定），见 CONTRACT-NOTES.md。
+      required: [id, parent_id, name, color, icon, sort_order, created_at]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定：原始行未显式 (int)。
+        parent_id:
+          type: [integer, string]
+          description: 0 = 顶级分类；未确定。
+        name:
+          type: string
+        color:
+          type: string
+          description: 形如 `#4C6FFF`。
+        icon:
+          type: string
+        sort_order:
+          type: [integer, string]
+          description: 未确定：原始行未显式 (int)。
+        created_at:
+          type: string
+    AppBase:
+      type: object
+      description: |
+        `apps` 行 + 服务端计算字段。`category_id`/`sort_order`/`is_active` 未显式转换（未确定）。
+        `contributor_qq` 只在管理员请求时存在，普通请求会被 unset。
+      required:
+        - id
+        - category_id
+        - name
+        - icon
+        - version
+        - description
+        - package_name
+        - download_count
+        - rating
+        - sort_order
+        - is_active
+        - created_at
+        - updated_at
+        - pack_id
+        - is_top
+        - is_featured
+        - screenshots
+        - release_date
+        - is_new
+        - new_until
+      properties:
+        id:
+          type: integer
+        category_id:
+          type: [integer, 'null']
+          description: 未确定：原始列未显式 (int)；NULL 表示未分类。
+        name:
+          type: string
+        icon:
+          type: string
+        version:
+          type: string
+        description:
+          type: [string, 'null']
+          description: TEXT 列，可能为 NULL。
+        screenshots:
+          type: array
+          description: DB 里是 JSON 文本，服务端解码为数组；空/坏数据时为 `[]`。
+          items:
+            type: string
+        contributor_qq:
+          type: string
+          description: 敏感字段，**仅管理员可见**；普通请求的响应中该键不存在。
+        package_name:
+          type: string
+        download_count:
+          type: integer
+        rating:
+          type: number
+          description: DECIMAL(2,1)，服务端转 float。
+        sort_order:
+          type: [integer, string]
+          description: 未确定：原始列未显式 (int)。
+        is_active:
+          type: [integer, string]
+          description: 未确定：原始列未显式 (int)。
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        pack_id:
+          type: [integer, 'null']
+          description: 指向父整合包；NULL = 独立软件。
+        is_top:
+          type: integer
+          enum: [0, 1]
+        is_featured:
+          type: integer
+          enum: [0, 1]
+        release_date:
+          type: string
+          description: 'DATE 文本 "YYYY-MM-DD"；无值时为空串。'
+        is_new:
+          type: integer
+          enum: [0, 1]
+          description: 动态计算 = new_until 未过期。
+        new_until:
+          type: [string, 'null']
+          description: '"新"标到期时间；NULL = 无标。'
+    App:
+      description: 'apps` 列表项。'
+      allOf:
+        - $ref: '#/components/schemas/AppBase'
+        - type: object
+          properties:
+            category_name:
+              type: [string, 'null']
+            category_color:
+              type: [string, 'null']
+    PanLink:
+      type: object
+      description: |
+        `app_detail` 内嵌的启用的网盘链接（SELECT id, pan_type, label, url, password）。
+        id 未显式转换（未确定），且不含 sort_order/is_active。
+      required: [id, pan_type, label, url, password]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定：原始列未显式 (int)。
+        pan_type:
+          type: string
+          description: 如 `uc`。
+        label:
+          type: string
+        url:
+          type: string
+        password:
+          type: string
+    PackItem:
+      type: object
+      description: 整合包子项（SELECT id, name, icon, version, download_count）。
+      required: [id, name, icon, version, download_count]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        icon:
+          type: string
+        version:
+          type: string
+        download_count:
+          type: integer
+    ParentPack:
+      type: object
+      description: 所属整合包（SELECT id, name, icon）；id 未显式转换（未确定）。
+      required: [id, name, icon]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定。
+        name:
+          type: string
+        icon:
+          type: string
+    AppDetail:
+      description: 'app_detail` 的 data。'
+      allOf:
+        - $ref: '#/components/schemas/AppBase'
+        - type: object
+          required: [category_name, pan_links, pack_items, parent_pack]
+          properties:
+            category_name:
+              type: [string, 'null']
+            pan_links:
+              type: array
+              items:
+                $ref: '#/components/schemas/PanLink'
+            pack_items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PackItem'
+            parent_pack:
+              oneOf:
+                - $ref: '#/components/schemas/ParentPack'
+                - type: 'null'
+    Banner:
+      type: object
+      description: |
+        `banners` 列表项（`SELECT b.*, a.name AS app_name`）。id/app_id 显式转 int，
+        sort_order/is_active 未转（未确定）。
+      required: [id, image, title, app_id, url, sort_order, is_active, created_at, app_name]
+      properties:
+        id:
+          type: integer
+        image:
+          type: string
+        title:
+          type: string
+        app_id:
+          type: [integer, 'null']
+        url:
+          type: string
+        sort_order:
+          type: [integer, string]
+          description: 未确定：原始列未显式 (int)。
+        is_active:
+          type: [integer, string]
+          description: 未确定。
+        created_at:
+          type: string
+        app_name:
+          type: [string, 'null']
+    PublicContributor:
+      type: object
+      description: 公开投稿人；**不含 QQ 号**。
+      required: [id, avatar, name, bio, app_names]
+      properties:
+        id:
+          type: integer
+        avatar:
+          type: string
+          description: 由 QQ 号拼出的 q1.qlogo.cn 地址。
+        name:
+          type: string
+        bio:
+          type: string
+        app_names:
+          type: array
+          items:
+            type: string
+    ContributorAdmin:
+      type: object
+      description: 管理端投稿人；含 QQ 号。
+      required: [id, qq, name, bio, app_names]
+      properties:
+        id:
+          type: integer
+        qq:
+          type: string
+        name:
+          type: string
+        bio:
+          type: string
+        app_names:
+          type: array
+          items:
+            type: string
+    StatsTopLink:
+      type: object
+      required: [id, label, cnt]
+      properties:
+        id:
+          type: [integer, string]
+          description: 未确定：聚合查询未显式 (int)。
+        label:
+          type: string
+        cnt:
+          type: [integer, string]
+          description: 未确定：COUNT() 未显式 (int)。
+    StatsTopApp:
+      type: object
+      required: [id, name, icon, cnt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        icon:
+          type: string
+        cnt:
+          type: integer
+    Stats:
+      type: object
+      required: [total_apps, total_downloads, total_clicks, today_clicks, top_links, top_apps, top_apps_today]
+      properties:
+        total_apps:
+          type: integer
+        total_downloads:
+          type: integer
+        total_clicks:
+          type: integer
+        today_clicks:
+          type: integer
+        top_links:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsTopLink'
+        top_apps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsTopApp'
+        top_apps_today:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsTopApp'
+    AboutConfig:
+      type: object
+      description: 关于页配置；`about_config_get` 会把 DB 里缺的键用默认值补齐。
+      required:
+        - qq_group
+        - qq_key
+        - qq_url
+        - qq_channel
+        - website
+        - github
+        - feedback
+        - donate
+        - banner_text
+        - banner_sub
+      properties:
+        qq_group:
+          type: string
+        qq_key:
+          type: string
+        qq_url:
+          type: string
+        qq_channel:
+          type: string
+        website:
+          type: string
+        github:
+          type: string
+        feedback:
+          type: string
+        donate:
+          type: string
+        banner_text:
+          type: string
+        banner_sub:
+          type: string
+    VersionInfo:
+      type: object
+      description: |
+        `version` 的 data。仅当 settings 里有 `latest_version` 行时，force_update/size_mb/release_date
+        才被赋值；没有该行时这三个键输出 null（PHP 未定义变量，notice 被抑制）。
+      required: [version, url, update_log, update_mode, force_update, size_mb, release_date]
+      properties:
+        version:
+          type: string
+        url:
+          type: string
+        update_log:
+          type: string
+        update_mode:
+          type: string
+          enum: [internal, external]
+        force_update:
+          type: [integer, 'null']
+          description: 0/1；无配置行时为 null。
+        size_mb:
+          type: [number, 'null']
+          description: 无配置行时为 null。
+        release_date:
+          type: [string, 'null']
+          description: 无配置行时为 null；有值时 "YYYY-MM-DD"。
+    NoticeConfig:
+      type: object
+      required: [content, mode, enabled]
+      properties:
+        content:
+          type: string
+        mode:
+          type: string
+          description: 'daily` = 每日一次；`every` = 每次打开。代码不校验枚举，原样返回。'
+        enabled:
+          type: integer
+          enum: [0, 1]

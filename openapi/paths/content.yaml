@@ -1,0 +1,450 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 内容（投稿/公告/崩溃/和谐反馈）
+  version: '1.0.0'
+paths:
+  /api.php/contributors:
+    get:
+      operationId: contributors
+      tags: [内容]
+      summary: 投稿人名单（公开，不含 QQ）
+      description: |
+        成功 data = PublicContributor[]（顶层数组）；avatar 由 QQ 号拼出，app_names 是该作者的启用软件名。
+      security: []
+      responses:
+        '200':
+          description: 投稿人数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/content.yaml#/components/schemas/PublicContributor'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/contributor_create:
+    post:
+      operationId: contributor_create
+      tags: [内容, 后台]
+      summary: 新增投稿人（管理员）
+      description: |
+        qq 必须是 5–12 位数字且未存在。成功 data = `{id}`。
+        错误(400)：`QQ 号格式不正确`、`该 QQ 已在投稿名单中`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qq]
+              properties:
+                qq: {type: string, pattern: '^\d{5,12}$'}
+                name: {type: string}
+                bio: {type: string}
+                sort_order: {type: integer, default: 0}
+      responses:
+        '200':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/contributor_update:
+    post:
+      operationId: contributor_update
+      tags: [内容, 后台]
+      summary: 更新投稿人（管理员）
+      description: |
+        可更新 name/bio/sort_order（不支持改 QQ）。成功 data = null。
+        错误(400)：`没有要更新的字段`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+                name: {type: string}
+                bio: {type: string}
+                sort_order: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/contributor_delete:
+    post:
+      operationId: contributor_delete
+      tags: [内容, 后台]
+      summary: 删除投稿人（管理员）
+      description: '成功 data = null。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/contributor_apps:
+    get:
+      operationId: contributor_apps
+      tags: [内容, 后台]
+      summary: 投稿人 + 其投稿软件（管理员，含 QQ）
+      description: '成功 data = ContributorAdmin[]（顶层数组）。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 投稿人数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/content.yaml#/components/schemas/ContributorAdmin'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/notice_get:
+    get:
+      operationId: notice_get
+      tags: [内容]
+      summary: 公告配置（公开）
+      description: '成功 data = NoticeConfig（DB 缺键时 content=''、mode=daily、enabled=0）。'
+      security: []
+      responses:
+        '200':
+          description: 公告配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/NoticeConfig'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/notice_set:
+    post:
+      operationId: notice_set
+      tags: [内容, 后台]
+      summary: 保存公告（管理员）
+      description: '成功 data = null。mode 不校验枚举，原样保存。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: {type: string}
+                mode: {type: string, default: daily}
+                enabled: {type: integer, enum: [0, 1], default: 0}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/crash_report:
+    post:
+      operationId: crash_report
+      tags: [内容]
+      summary: 上报崩溃日志（匿名）
+      description: |
+        匿名。stack 必填，超过 20000 字截断；device/android_version/app_version 分别截断到 100/30/30。
+        成功 data = null。错误：HTTP 400/code 400 `stack 为空`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stack]
+              properties:
+                stack: {type: string}
+                device: {type: string}
+                android_version: {type: string}
+                app_version: {type: string}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/crash_reports:
+    get:
+      operationId: crash_reports
+      tags: [内容, 后台]
+      summary: 崩溃日志列表（管理员）
+      description: '成功 data = CrashReport[]（顶层数组，最多最近 100 条，原始行未转类型）。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 崩溃日志数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/misc.yaml#/components/schemas/CrashReport'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/harm_report:
+    post:
+      operationId: harm_report
+      tags: [内容]
+      summary: 提交“反馈和谐”（匿名）
+      description: |
+        匿名。content 必填，超过 500 字截断；contact 超过 100 字截断。
+        限流：同 IP 60 秒 1 条；同 IP 同 app_id 10 分钟 1 条。
+        成功 data = null。
+        错误：HTTP 400/code 400 `请填写哪里被和谐了`；
+        HTTP 429/code 429 `提交太频繁，请稍后再试`、`该软件刚刚反馈过，请勿重复提交`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: {type: string, maxLength: 500}
+                app_id: {type: integer, default: 0}
+                app_name: {type: string}
+                contact: {type: string, maxLength: 100}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '429':
+          $ref: '../components/envelope.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/harm_reports:
+    get:
+      operationId: harm_reports
+      tags: [内容, 后台]
+      summary: 和谐反馈列表（管理员）
+      description: |
+        成功 data = HarmReport[]（顶层数组，最多 200 条；排序 status ASC, id DESC；原始行未转类型）。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 反馈数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '../components/schemas/misc.yaml#/components/schemas/HarmReport'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/harm_report_delete:
+    post:
+      operationId: harm_report_delete
+      tags: [内容, 后台]
+      summary: 删除反馈（管理员）
+      description: '成功 data = null。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/harm_report_status:
+    post:
+      operationId: harm_report_status
+      tags: [内容, 后台]
+      summary: 标记反馈处理状态（管理员）
+      description: |
+        status 只取 0/1。成功 data = null。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id: {type: integer}
+                status: {type: integer, enum: [0, 1]}
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
