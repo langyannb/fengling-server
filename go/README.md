@@ -6,11 +6,11 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **109 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+- **124 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
   （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
   抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9），后台抽奖域 15 个（B10），
-  基础写操作域 18 个（B11）。
-- 其余 26 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  基础写操作域 18 个（B11），播放器域 8 个 + UC 网盘域 7 个（B12）。
+- 其余 11 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -42,6 +42,9 @@ go/
 ├── internal/handler/admin/       19 个后台群/消息/私聊/标签 action（B9）
 ├── internal/handler/adminlottery/ 15 个后台抽奖 action（B10）
 ├── internal/handler/contentwrite/ 18 个基础写 action（B11）
+├── internal/handler/player/      8 个球球号查询/上报 action（B12）
+├── internal/handler/uc/          7 个 UC 网盘 action（B12）
+├── internal/safehttp/            出站请求 SSRF 防护（IP 级校验）
 ├── internal/s3/                  手写 SigV4 PUT（无 AWS SDK）
 ├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
@@ -301,6 +304,34 @@ location = /__go_api {
 - `category/app/banner/link/version/about` 的生成表 `ActionSpec.Admin` 原为 false，已改为 true
   （OpenAPI 生成遗漏；`openapi/` 文件未改）。
 
+## 播放器 / UC 域（B12）
+
+**player_query 的 SSRF 防护**（`internal/safehttp`）：
+
+- 只允许 `http`/`https`；URL 在发出前先过 `CheckURL`。
+- 真正的拦截在 `net.Dialer.Control`：DNS 解析后、建立连接前拿到目标 IP，
+  `BlockedIP` 拒绝回环、私网（10/8、172.16/12、192.168/16、fc00::/7）、链路本地
+  （169.254/16、fe80::/10）、未指定、组播、CGNAT（100.64/10）以及 IPv4-mapped 形式。
+  每次连接（含重定向后的新 host）都重新校验，DNS rebinding 也拦得住。
+- 重定向最多 5 次且每次都重新过 `CheckURL`；player 上游总超时 6 秒、响应体上限 1MB。
+- `admin_player_api_set` 保存前也做同一套校验：IP 字面量直接判定，域名解析后若全部为
+  内网地址则拒绝；解析失败仍允许保存（请求时 dialer 仍会拒绝）。
+- 管理端没有开放内网白名单；确有内网上游需求时需显式加白名单配置。
+
+**上报密钥不回显**：`admin_player_report_key_get/set` 只返回 `********` + 后 4 位和
+`key_set`，完整密钥只存在 settings 里（PHP 原样返回完整 key）。
+
+**player_report 限流**：匿名上报按 IP 固定窗口 60 次/分钟，超限 `429`；另有全局 IP 限流。
+密钥比较用 `subtle.ConstantTimeCompare`（对齐 PHP `hash_equals`）。
+
+**UC 凭据存储**：PHP 写 `uc_auth.php` 文件；Go 存 settings 的 `uc_auth`（JSON）。
+`uc_status` 只回显 `cookie_len`，`uc_cookie_set` 只回显 `verified/nickname`，任何响应都不含
+Cookie。`uc_cookie_set` 即使 `verified=false` 也保存 Cookie，这是 PHP 行为，有意保留。
+
+**uc_import**：先 resolve，再逐文件下载（`__puus` 刷新后走 OSS 直链）并上传；
+图片最多 15 张、压缩 1600/82，APK 取最大一个解析并上传图标（512/90）。
+单个文件失败只进 `errors`，整体仍 `code=0`；`errors` 原样返回。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -354,3 +385,14 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
     PHP 对这些关联要么不清理，要么放任孤儿。
 21. `screenshots` 在 Go 侧会校验并规范化 JSON；link/banner 增加了 URL、app 存在、pan_type 白名单
     校验；`version_update` 未实现 PHP 的 S3 HEAD 自动计算 size_mb。
+22. `player_query` 上游请求改为 IP 级 SSRF 防护（PHP 用 `file_get_contents` 可打任意地址）；
+    上游响应体限制 1MB，重定向 5 次，超时 6 秒。
+23. 上报密钥接口只回显掩码，不返回完整密钥（PHP 返回完整 key）；`player_report` 增加
+    每 IP 60 次/分钟限流。
+24. UC 凭据从 `uc_auth.php` 文件改存 settings；Cookie 长度与登录态不变。
+25. `uc_import` 的 APK 解析移植了 `AndroidManifest.xml` 的二进制解析与按文件名挑图标，
+    **未移植 `resources.arsc` 反查和自适应图标合成**：资源名被混淆或只有分层图标的 APK
+    会返回空 `icon_url` 并写入 `errors`。`uc_import` 的下载在内存中完成，单文件上限
+    320MB（PHP 流式写临时文件）。
+26. `uc_*` 生成表里 `ActionSpec.Admin` 原为 false，已改为 true（OpenAPI 生成遗漏；
+    `openapi/` 未改）。

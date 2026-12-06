@@ -3,6 +3,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/fengling/share-server/internal/store"
 )
@@ -26,6 +27,16 @@ type Ctx struct {
 // OK writes the success envelope. msg is always "", as json_out() defaults to.
 func (c *Ctx) OK(data any) {
 	writeOK(c.W, data)
+	c.wrote = true
+}
+
+// OKCached writes the success envelope with a non-empty msg and a Cache-Control
+// header, matching json_out($data, 0, $msg, $cacheSeconds).
+func (c *Ctx) OKCached(data any, msg string, cacheSeconds int) {
+	if cacheSeconds > 0 {
+		c.W.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(cacheSeconds))
+	}
+	writeJSON(c.W, http.StatusOK, okEnvelope{Code: 0, Msg: msg, Data: data})
 	c.wrote = true
 }
 

@@ -20,9 +20,11 @@ import (
 	contentwritehandler "github.com/fengling/share-server/internal/handler/contentwrite"
 	lotteryhandler "github.com/fengling/share-server/internal/handler/lottery"
 	notificationhandler "github.com/fengling/share-server/internal/handler/notification"
+	playerhandler "github.com/fengling/share-server/internal/handler/player"
 	pmhandler "github.com/fengling/share-server/internal/handler/pm"
 	"github.com/fengling/share-server/internal/handler/realtime"
 	socialhandler "github.com/fengling/share-server/internal/handler/social"
+	uchandler "github.com/fengling/share-server/internal/handler/uc"
 	uploadhandler "github.com/fengling/share-server/internal/handler/upload"
 	"github.com/fengling/share-server/internal/httpapi"
 	"github.com/fengling/share-server/internal/mailer"
@@ -59,6 +61,7 @@ func main() {
 	realtime.Register(reg, cfg.WSURL)
 	contenthandler.Register(reg, st)
 	contentwritehandler.Register(reg, st)
+	playerhandler.Register(reg, st)
 	accounthandler.Register(reg, st, mail)
 	wsNotify := notify.New(cfg.NotifyURL, cfg.NotifyToken, logger)
 	if wsNotify == nil {
@@ -76,6 +79,7 @@ func main() {
 		logger.Warn("object storage not configured: uploads will answer 500", "missing", miss)
 	}
 	uploadhandler.Register(reg, st, s3client)
+	uchandler.Register(reg, st, s3client)
 	adminhandler.Register(reg, st, s3client)
 	adminlotteryhandler.Register(reg, st)
 

@@ -34,6 +34,7 @@ type Memory struct {
 	contributors    []Contributor
 	crashReports    []CrashReport
 	harmReports     []memoryHarm
+	playerCache     map[string]*PlayerCache
 
 	// profile / social relations (read-only fixtures)
 	messages []memoryMessage
@@ -110,6 +111,7 @@ func NewMemory() *Memory {
 		sessions:     make(map[string]int64),
 		captchas:     make(map[string]memoryCaptcha),
 		settings:     make(map[string]string),
+		playerCache:  make(map[string]*PlayerCache),
 		convs:        make(map[[2]int64]int64),
 		groupReads:   make(map[string]int64),
 		groupMutes:   make(map[string]bool),

@@ -45,6 +45,15 @@ func newParams(r *http.Request) *Params {
 	return p
 }
 
+// Object returns the JSON body object, or an empty map. player_report needs
+// the whole body because field names are aliased by player_normalize.
+func (p *Params) Object() map[string]any {
+	if p.body == nil {
+		return map[string]any{}
+	}
+	return p.body
+}
+
 // Has reports whether the parameter was submitted at all (has_param()).
 func (p *Params) Has(key string) bool {
 	if _, ok := p.body[key]; ok {
