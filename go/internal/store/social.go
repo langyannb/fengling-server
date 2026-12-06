@@ -219,13 +219,16 @@ type MessageMeta struct {
 	CreatedAt  string
 }
 
-// Notification is one pushed/merged notifications row (memory store only).
+// Notification is one notifications row (memory store and list responses).
 type Notification struct {
-	UserID  int64
-	Title   string
-	Content string
-	Type    string
-	Link    string
+	ID        int64
+	UserID    int64
+	Title     string
+	Content   string
+	Type      string
+	Link      string
+	IsRead    int64
+	CreatedAt string
 }
 
 // LeftText mirrors mute_left_text(): 永久 / 剩余 N 天|小时|分钟.

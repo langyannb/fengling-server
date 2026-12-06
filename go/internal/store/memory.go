@@ -57,6 +57,15 @@ type Memory struct {
 	pmMessages      []PMMessage
 	pmReads         map[string]int64
 	notifRows       []Notification
+	nextNotif       int64
+
+	nextLotteryPrize int64
+	nextLotteryCode  int64
+	nextLotteryDraw  int64
+	lotteryPrizes    []LotteryPrize
+	lotteryCodes     []LotteryCode
+	lotteryDraws     []LotteryDraw
+	lotteryUsers     map[int64]*LotteryUser
 }
 
 type memoryGroupMember struct {
@@ -108,6 +117,7 @@ func NewMemory() *Memory {
 		pmClientMsgs: make(map[string]SentPM),
 		convData:     make(map[int64]PMConversation),
 		pmReads:      make(map[string]int64),
+		lotteryUsers: make(map[int64]*LotteryUser),
 	}
 }
 
@@ -226,8 +236,12 @@ func (m *Memory) ClearUserTokenIfMatch(_ context.Context, token string) error {
 func (m *Memory) PushNotification(_ context.Context, userID int64, title, content, typ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.nextNotif++
 	m.notifs++
-	m.notifRows = append(m.notifRows, Notification{UserID: userID, Title: title, Content: content, Type: typ})
+	m.notifRows = append(m.notifRows, Notification{
+		ID: m.nextNotif, UserID: userID, Title: title, Content: content,
+		Type: typ, CreatedAt: nowString(),
+	})
 	return nil
 }
 

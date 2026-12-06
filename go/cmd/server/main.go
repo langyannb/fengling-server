@@ -15,6 +15,8 @@ import (
 	accounthandler "github.com/fengling/share-server/internal/handler/account"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
 	contenthandler "github.com/fengling/share-server/internal/handler/content"
+	lotteryhandler "github.com/fengling/share-server/internal/handler/lottery"
+	notificationhandler "github.com/fengling/share-server/internal/handler/notification"
 	pmhandler "github.com/fengling/share-server/internal/handler/pm"
 	"github.com/fengling/share-server/internal/handler/realtime"
 	socialhandler "github.com/fengling/share-server/internal/handler/social"
@@ -58,6 +60,8 @@ func main() {
 	}
 	socialhandler.Register(reg, st, wsNotify)
 	pmhandler.Register(reg, st, wsNotify)
+	lotteryhandler.Register(reg, st)
+	notificationhandler.Register(reg, st)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,

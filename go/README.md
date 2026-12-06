@@ -6,10 +6,11 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **46 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
-  （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），以及私聊域 5 个：
-  `pm_conversations`、`pm_messages`、`pm_send`、`pm_read`、`pm_recall`（B6）。
-- 其余 89 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+- **52 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+  （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
+  以及抽奖/通知域 6 个：`lottery_info`、`lottery_draw`、`lottery_records`、`notifications`、
+  `notification_read`、`notification_delete`（B7）。
+- 其余 83 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -35,6 +36,8 @@ go/
 ├── internal/handler/account/     5 个账号资料 action（B4）
 ├── internal/handler/social/      15 个群聊 action（B5，上传除外）
 ├── internal/handler/pm/          5 个私聊 action（B6）
+├── internal/handler/lottery/     3 个抽奖 action（B7）
+├── internal/handler/notification/ 3 个通知 action（B7）
 ├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
@@ -195,6 +198,20 @@ location = /__go_api {
 - `user_profile.conv_id` 复用同一 `FindConversationID`（min/max 用户对、`create=false`），
   与私聊会话表一致，未重写。
 
+## 抽奖 / 通知域（B7）
+
+- `per_user_limit=0` 是 **0 次**，不是不限；`daily_limit` / `week_limit` / `daily_total_limit`
+  的 0 才是不限（返回 -1）。
+- 奖项 `weight<=0` 展示和抽奖都按 100 处理。
+- `lottery_draw` 在事务里锁 `settings.lottery_config` 行和用户行，重新核对每日/每周/总次数与
+  全站每日上限后再发卡密；卡密用 `UPDATE ... WHERE user_id = 0` 条件更新。内存 store 用单锁，
+  并发测试证明 `per_user_limit=1` 时只成功 1 次。
+- 中奖按 `notify_winner` 写入 `type=lottery` 通知；卡密仍受 `lottery_codes.uk_code` 全表唯一约束。
+- `notifications` 分页 `page_size` 1–50；`total` 受 `unread_only` 影响，`unread` 始终是全量未读，
+  `unread_by_type` 只含未读类型的 `{type: count}` 对象。
+- `notification_read` 支持单条与 `all=1`；单条只改自己的行。
+- `notification_delete` 只删自己的（`WHERE id AND user_id`），不存在/他人 id 返回成功但不删。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -212,7 +229,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **89 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+1. **83 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
@@ -228,4 +245,6 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 10. **群消息通知只发群成员**与合并后的 `api.php` P0 补丁一致（@所有人/@单人/普通新消息/群公告四处）。
 11. **`client_msg_id` 幂等（群聊 + 私聊）**用基线已有的 `ws_client_msgs` 表，而不是
    `social_messages.client_msg_id`；跨 PHP/Go 路径的幂等不互通。
-12. 内存 store 仅用于测试/联调，不能用于生产。
+12. `lottery_draw` 额外锁 `settings.lottery_config` 行来串行化全站每日上限，比 PHP 的先查后写更严格；
+   吞吐会低于 PHP，但不会超发。MySQL 分支未连真实库验证。
+13. 内存 store 仅用于测试/联调，不能用于生产。

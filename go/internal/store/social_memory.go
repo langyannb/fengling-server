@@ -732,14 +732,16 @@ func (m *Memory) MergeNotification(_ context.Context, userID int64, title, conte
 	defer m.mu.Unlock()
 	for i := range m.notifRows {
 		n := &m.notifRows[i]
-		if n.UserID == userID && n.Type == typ && n.Title == title {
+		if n.UserID == userID && n.Type == typ && n.Title == title && n.IsRead == 0 {
 			n.Content, n.Link = content, link
 			return nil
 		}
 	}
+	m.nextNotif++
 	m.notifs++
 	m.notifRows = append(m.notifRows, Notification{
-		UserID: userID, Title: title, Content: content, Type: typ, Link: link,
+		ID: m.nextNotif, UserID: userID, Title: title, Content: content,
+		Type: typ, Link: link, CreatedAt: nowString(),
 	})
 	return nil
 }
@@ -747,8 +749,12 @@ func (m *Memory) MergeNotification(_ context.Context, userID int64, title, conte
 func (m *Memory) PushNotificationLink(_ context.Context, userID int64, title, content, typ, link string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.nextNotif++
 	m.notifs++
-	m.notifRows = append(m.notifRows, Notification{UserID: userID, Title: title, Content: content, Type: typ, Link: link})
+	m.notifRows = append(m.notifRows, Notification{
+		ID: m.nextNotif, UserID: userID, Title: title, Content: content,
+		Type: typ, Link: link, CreatedAt: nowString(),
+	})
 	return nil
 }
 
