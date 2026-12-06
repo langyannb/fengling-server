@@ -5,13 +5,11 @@
 
 ## 状态
 
-- **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **124 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
-  （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
-  抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9），后台抽奖域 15 个（B10），
-  基础写操作域 18 个（B11），播放器域 8 个 + UC 网盘域 7 个（B12）。
-- 其余 11 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
-  启动日志会打印完整的未实现名单和 `implemented/total` 计数。
+- **135 / 135 个 action 已实现**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
+- 启动日志打印 `"implemented":135,"total":135`；不再有任何 501 桩。
+- 覆盖：认证/账号 10 个（B2/B4），内容 18 个（B3/B13），群聊 15 个（B5），私聊 5 个（B6），
+  抽奖/通知 6 个（B7），上传 5 个（B8），后台群/消息/私聊/标签 19 个（B9），后台抽奖 15 个（B10），
+  基础写操作 18 个（B11），播放器 8 个 + UC 7 个（B12），后台用户/视频/审核 11 个（B13）。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
 
@@ -42,6 +40,8 @@ go/
 ├── internal/handler/admin/       19 个后台群/消息/私聊/标签 action（B9）
 ├── internal/handler/adminlottery/ 15 个后台抽奖 action（B10）
 ├── internal/handler/contentwrite/ 18 个基础写 action（B11）
+├── internal/handler/adminusers/   3 个后台用户 action（B13）
+├── internal/handler/adminvideo/   4 个后台视频 action（B13）
 ├── internal/handler/player/      8 个球球号查询/上报 action（B12）
 ├── internal/handler/uc/          7 个 UC 网盘 action（B12）
 ├── internal/safehttp/            出站请求 SSRF 防护（IP 级校验）
@@ -149,7 +149,7 @@ location = /__go_api {
 - `code` 不在 400–599 时 HTTP 固定 400（所以参数错误是 `HTTP 400 + code 1`）；
   401/403/404/429/500/501/410 的 HTTP 与 code 相同。
 - 未知 action：`HTTP 404 + code 404 + msg 未知操作: <action>`。
-- 未实现 action：`HTTP 501 + code 501`（契约里没有 501，这是 B2 的完成度探针）。
+- 未实现的 action 会返回 `HTTP 501 + code 501`；当前 135 个 action 已全部实现，该分支只剩注册表兜底。
 - 鉴权：优先 `Authorization: Bearer <token>`，并兼容 query/body 的 `token`（同
   `current_user()`）；普通登录接口缺 token 返回 401 `登录已失效`，admin 接口完全没带
   token 返回 401 `未登录`，非管理员 403 `没有权限, 仅管理员可操作`。
@@ -332,6 +332,27 @@ Cookie。`uc_cookie_set` 即使 `verified=false` 也保存 Cookie，这是 PHP �
 图片最多 15 张、压缩 1600/82，APK 取最大一个解析并上传图标（512/90）。
 单个文件失败只进 `errors`，整体仍 `code=0`；`errors` 原样返回。
 
+## 后台用户 / 视频 / 审核域（B13）
+
+收掉最后 11 个 501：
+
+- `admin_users`：page/page_size clamp（1–100）、keyword 同时匹配 username/nickname/email/tags、
+  role/is_active 筛选、id ASC；每行附 `lottery_quota/lottery_drawn/lottery_left`
+  （复用抽奖域的 `LeftFor`，与 `admin_lottery_quota_*` 口径一致）。
+- `admin_user_save`：新建时 username/password 必填；更新时未提交的
+  username/nickname/email/bio/role/is_active 沿用旧值。改邮箱会把 `email_verified` 归零；
+  头像为空且邮箱是 QQ 邮箱时自动补 qlogo 头像；封禁→启用会推一条「账号已恢复」通知。
+  不能改自己的角色，也不能禁用自己。
+- `admin_user_delete`：`id<=0` 400、不能删自己、目标不存在 400、最后一个启用管理员 400；
+  事务内删 `sessions` + `users`（PHP 两条独立语句）。
+- `admin_video_config_get/set`、`admin_video_usage`、`admin_video_clean`：配置读取统一 clamp
+  （enabled/auto_clean 0/1、max_mb 1–500、total 100–100000、keep_days 0–3650）；
+  占用统计跨 `social_messages` 与 `social_pm_messages`；清理时 video 置空、content 追加
+  `[视频已清理]`，并尽力删除本站 S3 对象（失败只记日志，与 PHP `@s3_delete` 一致）。
+  手动清理不受 `auto_clean=0` 限制。
+- `crash_reports`（最近 100，id DESC）、`harm_reports`（最近 200，status ASC, id DESC）、
+  `harm_report_delete` / `harm_report_status`（`id<=0` 400；status 只取 0/1）。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -347,52 +368,98 @@ Cookie。`uc_cookie_set` 即使 `verified=false` 也保存 Cookie，这是 PHP �
 baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是一条 bcrypt 哈希，
 不应随每个新库复制；首个管理员请用受控 SQL 或后台流程创建。
 
-## 已知偏差 / 未覆盖
+## 与 PHP 的刻意偏离（切流量依据）
 
-1. **26 个 action 仍是 501**，包括剩余后台管理、UC、部分抽奖/社交写接口等。
-2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
-3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
-   token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
-   独立入口 `captcha.php` 的大图没有迁移。
-4. 全局限流是“每 IP 每分钟”，不是 PHP 的按 action 限流；参数为 0 可关闭。
-5. panic 返回 `HTTP 500 + code 500`；PHP 的致命错误 `code -1` 没有复刻。
-6. `send_code` 的 SMTP 失败文案与 PHP 一致，但 465 端口用隐式 TLS 的分支未经真实
-   SMTP 联调。
-7. 现阶段没有实现 `upload`/`user_avatar` 的 multipart 处理。
-8. **`social_image_upload` / `social_video_upload` 仍是 501**（multipart + S3 单独一批）。
-9. **`social_group.message_count`**：PHP 单群详情实际输出 0（没算该字段），Go 返回未撤回消息数，
-   与 `social_groups` 列表保持一致。
-10. **群消息通知只发群成员**与合并后的 `api.php` P0 补丁一致（@所有人/@单人/普通新消息/群公告四处）。
-11. **`client_msg_id` 幂等（群聊 + 私聊）**用基线已有的 `ws_client_msgs` 表，而不是
-   `social_messages.client_msg_id`；跨 PHP/Go 路径的幂等不互通。
-12. `lottery_draw` 额外锁 `settings.lottery_config` 行来串行化全站每日上限，比 PHP 的先查后写更严格；
-   吞吐会低于 PHP，但不会超发。MySQL 分支未连真实库验证。
-13. 内存 store 仅用于测试/联调，不能用于生产。
-14. **`upload` / `upload_apk` 的生成表 `ActionSpec.Admin` 仍是 false**（OpenAPI 生成遗漏），
-    handler 里已强制管理员 403；未再改契约文件 `openapi/`。
-15. WebP/GIF 不做重编码：标准库与 `golang.org/x/image` 只有 WebP 解码没有编码，GIF 重编码会丢动画。
-   这两种格式保留原图（已通过魔数/尺寸校验）。`golang.org/x/image` 仅用于 WebP 解码和缩放。
-16. `social_video_upload` 的 `cleaned` 固定 0：PHP 的上传后自动清理依赖服务器磁盘/视频表扫描，
-    Go 侧尚未迁移该清理任务。
-17. 对象存储只用 fake S3 测试过，未连真实 S3/R2；SigV4 正确性由 AWS 官方 `get-vanilla`
-    向量与签名密钥向量保证。
-18. `admin_lottery_codes_delete` 的契约 enum 只有 `unused/all` 且默认 `unused`；Go 按安全要求
-    改为必须显式 `all/used/unused`，缺参/非法值 400（PHP 的 bug 已修正）。
-19. `admin_lottery_activity_reset` 与 `admin_lottery_quota_reset_all` 增加了契约没有的 `confirm=1`
-    守卫；缺参返回 400 且不改数据。
-20. 基础写操作中，`category_delete` 会把 apps.category_id 置 NULL；`app_delete` 清理 clicks/子软件
-    pack_id/banner.app_id；`link_delete` 清理 clicks；`contributor_delete` 清空 apps.contributor_qq。
-    PHP 对这些关联要么不清理，要么放任孤儿。
-21. `screenshots` 在 Go 侧会校验并规范化 JSON；link/banner 增加了 URL、app 存在、pan_type 白名单
-    校验；`version_update` 未实现 PHP 的 S3 HEAD 自动计算 size_mb。
-22. `player_query` 上游请求改为 IP 级 SSRF 防护（PHP 用 `file_get_contents` 可打任意地址）；
-    上游响应体限制 1MB，重定向 5 次，超时 6 秒。
-23. 上报密钥接口只回显掩码，不返回完整密钥（PHP 返回完整 key）；`player_report` 增加
-    每 IP 60 次/分钟限流。
-24. UC 凭据从 `uc_auth.php` 文件改存 settings；Cookie 长度与登录态不变。
-25. `uc_import` 的 APK 解析移植了 `AndroidManifest.xml` 的二进制解析与按文件名挑图标，
-    **未移植 `resources.arsc` 反查和自适应图标合成**：资源名被混淆或只有分层图标的 APK
-    会返回空 `icon_url` 并写入 `errors`。`uc_import` 的下载在内存中完成，单文件上限
-    320MB（PHP 流式写临时文件）。
-26. `uc_*` 生成表里 `ActionSpec.Admin` 原为 false，已改为 true（OpenAPI 生成遗漏；
-    `openapi/` 未改）。
+以下每一处都是 Go 侧有意与 `api.php` 不同。切流量前请逐条确认可以接受。
+
+### 通用 / 框架
+
+- 全局限流是“每 IP 每分钟”，不是 PHP 的按 action 限流；`FENGLING_RATE_LIMIT_PER_MINUTE=0` 可关闭。
+- panic 返回 `HTTP 500 + code 500`；PHP 致命错误的 `code -1` 没有复刻。
+- 图形验证码是 Go 绘制的 280×100 PNG（内置点阵字体），token/180 秒/一次性行为一致，
+  字形与 PHP 不同；独立入口 `captcha.php` 的大图没有迁移。
+- 所有物理删除的 `id<=0` 一律 400（PHP 对部分删除没有该守卫）。
+- OpenAPI 生成表里若干写 action 的 `ActionSpec.Admin` 原为 false，已改为 true；
+  `openapi/` 契约文件本身未改。
+- 内存 store 仅用于测试/联调，不能用于生产。
+
+### 认证 / 账号
+
+- `send_code` 的 SMTP 失败文案与 PHP 一致，但 465 隐式 TLS 分支未经真实 SMTP 联调。
+- `admin_user_save` 新建用户时 `username` 必须非空且合法（PHP 只在非空时校验，空用户名能入库）。
+- `admin_user_delete` 在事务里删 `sessions` + `users`（PHP 两条独立语句，可能只删一半）。
+- `admin_user_delete` 的“至少保留一个管理员”按 `role='admin' AND is_active=1` 计数，与 PHP 相同，
+  但删除动作本身是事务的。
+
+### 内容 / 基础写
+
+- `category_delete`：子分类提升为顶级后，把 `apps.category_id` 置 NULL（PHP 留下指向已删分类的孤儿）。
+- `app_delete`：事务内删该 app 的 `clicks` 和 `pan_links`，子软件 `pack_id` 置 NULL、
+  `banners.app_id` 置 NULL（PHP 只删 app + pan_links）。
+- `link_delete`：先删该链接的 `clicks`（PHP 留下孤儿点击）。
+- `contributor_delete`：先把 `apps.contributor_qq` 为该 QQ 的清空，再删 contributor（PHP 留下孤儿引用）。
+- `category_create/update` 的 name、`contributors.qq` 的唯一冲突返回明确 400，而不是让 DB 抛 500。
+- `screenshots` 校验为 JSON 字符串数组（最多 20 条、单条 ≤500 字）并规范化后入库（PHP 原样入库）。
+- `app_create/update` 校验 `category_id`/`pack_id` 存在；`release_date` 校验 YYYY-MM-DD。
+- `link_create/update` 校验 app 存在、URL 为 http(s)、`pan_type` 白名单；
+  `banner_create/update` 校验 app 存在与非空 URL。
+- `app_update` 的 `category_id=0`/`pack_id=0` 写 NULL（PHP 写 0）。
+- `version_update` 未实现 PHP 的 S3 HEAD 自动计算 `size_mb`，未填按 0。
+- `pan_links (app_id, pan_type)` 在 schema/PHP 中本来就没有唯一约束，Go 保持允许重复。
+- `harm_report_delete` / `harm_report_status` 增加 `id<=0` 400 守卫（PHP 直接执行 SQL）。
+- `crash_reports` / `harm_reports` 的输出字段显式转成 int64/string（PHP 是未转类型的原始行）。
+
+### 后台用户 / 视频
+
+- `admin_video_config_get/usage` 的 `server_upload_max_mb` 恒为 0：PHP 从 `php.ini` 的
+  `upload_max_filesize`/`post_max_size` 推算，Go 没有这两个限制。0 表示“不限/无法识别”。
+- 视频清理的行顺序是跨两张表的全局 `created_at ASC`（PHP 先拼 `social_messages` 再拼
+  `social_pm_messages`，可能先删较新的群视频）。最终删到容量以下的结果一致。
+- 视频清理删除 S3 对象失败只记日志、仍清空 DB 字段并计入 `freed_bytes`（与 PHP 的
+  `@s3_delete` 行为一致，但 Go 会写一条 warn 日志）。
+
+### 抽奖
+
+- `admin_lottery_codes_delete` 必须显式传 `all/used/unused`，缺参/非法值 400
+  （契约 enum 只有 `unused/all` 且默认 `unused`，PHP 的 bug 已修正）。
+- `admin_lottery_activity_reset` 与 `admin_lottery_quota_reset_all` 增加契约没有的
+  `confirm=1` 守卫；缺参返回 400 且不改数据。
+- `lottery_draw` 额外锁 `settings.lottery_config` 行来串行化全站每日上限，比 PHP 的先查后写更严格；
+  吞吐略低，但不会超发。MySQL 分支未连真实库验证。
+
+### 社交 / 私聊
+
+- `social_group.message_count` 在单群详情里返回未撤回消息数；PHP 该字段实际输出 0。
+- `client_msg_id` 幂等（群聊 + 私聊）用基线已有的 `ws_client_msgs` 表，不是
+  `social_messages.client_msg_id`；跨 PHP/Go 路径的幂等不互通。
+- 群消息通知只发群成员，与合并后的 `api.php` P0 补丁一致（@所有人/@单人/普通新消息/群公告四处）。
+- WebP/GIF 不做重编码：标准库与 `golang.org/x/image` 只有 WebP 解码没有编码，GIF 重编码会丢动画；
+  这两种格式保留原图（已通过魔数与尺寸校验）。
+- `social_video_upload` 的 `cleaned` 固定 0：PHP 的上传后自动清理依赖服务器磁盘/视频表扫描，
+  Go 侧尚未迁移该自动清理任务（手动 `admin_video_clean` 已实现）。
+
+### 播放器
+
+- `player_query` 上游请求改为 IP 级 SSRF 防护（PHP 用 `file_get_contents` 可打任意地址）：
+  只允许 http(s)，dialer 在连接前拒绝回环/私网/链路本地/CGNAT/组播；重定向 5 次、超时 6 秒、
+  响应体上限 1MB；保存上游 URL 时也做同一套校验。
+- 上报密钥接口只回显掩码（`********` + 后 4 位）和 `key_set`，不返回完整 key（PHP 返回完整 key）。
+- `player_report` 增加每 IP 60 次/分钟限流（PHP 无）。
+
+### UC 网盘
+
+- 凭据从 `uc_auth.php` 文件改存 settings 的 `uc_auth`（JSON）；登录态与 `cookie_len` 不变。
+- `uc_import` 的 APK 解析移植了二进制 `AndroidManifest.xml` 解析与按文件名挑图标，
+  **未移植 `resources.arsc` 反查和自适应图标合成**：资源名被混淆或只有分层图标的 APK
+  会返回空 `icon_url` 并写入 `errors`。
+- `uc_import` 的下载在内存中完成，单文件上限 320MB（PHP 流式写临时文件）。
+- `uc_*` 生成表里 `ActionSpec.Admin` 原为 false，已改为 true（OpenAPI 生成遗漏）。
+
+## 仍未覆盖 / 未验证
+
+- **SSE 已移除**：`stream` 返回 410 + WS 地址，不再实现 `sse_run()`。
+- MySQL 新 SQL 只编译、未连真实库执行；对象存储只用 fake S3 测试，未连真实 S3/R2
+  （SigV4 由 AWS 官方向量保证）。
+- SMTP 的 465 隐式 TLS 分支未经真实服务器联调。
+- `uc_import` 的 APK 图标在资源名混淆/自适应图标包上会缺失（已通过 `errors` 明示）。
+- 内存 store 仅用于测试/联调。

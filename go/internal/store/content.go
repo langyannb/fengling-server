@@ -133,19 +133,46 @@ type AppFilter struct {
 }
 
 type CrashReport struct {
-	Device         string
-	AndroidVersion string
-	AppVersion     string
-	Stack          string
-	IP             string
+	ID             int64  `json:"id"`
+	Device         string `json:"device"`
+	AndroidVersion string `json:"android_version"`
+	AppVersion     string `json:"app_version"`
+	Stack          string `json:"stack"`
+	IP             string `json:"ip"`
+	CreatedAt      string `json:"created_at"`
 }
 
 type HarmReport struct {
-	AppID   int64
-	AppName string
-	Content string
-	Contact string
-	IP      string
+	ID        int64  `json:"id"`
+	AppID     int64  `json:"app_id"`
+	AppName   string `json:"app_name"`
+	Content   string `json:"content"`
+	Contact   string `json:"contact"`
+	Status    int64  `json:"status"`
+	IP        string `json:"ip"`
+	CreatedAt string `json:"created_at"`
+}
+
+// VideoRow is one message row that still carries a video object.
+type VideoRow struct {
+	Table     string
+	ID        int64
+	Video     string
+	Size      int64
+	CreatedAt string
+}
+
+// AdminContentStore is the moderation/storage surface: crash and harm report
+// lists plus video usage and cleanup.
+type AdminContentStore interface {
+	ListCrashReports(ctx context.Context, limit int) ([]CrashReport, error)
+	ListHarmReports(ctx context.Context, limit int) ([]HarmReport, error)
+	DeleteHarmReport(ctx context.Context, id int64) error
+	SetHarmReportStatus(ctx context.Context, id int64, status int64) error
+
+	ListVideoRows(ctx context.Context) ([]VideoRow, error)
+	ClearVideo(ctx context.Context, table string, id int64) error
+	CountCleanedVideos(ctx context.Context) (int, error)
 }
 
 // ContentStore is the read/write surface of the public content domain. It is

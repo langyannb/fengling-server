@@ -339,6 +339,9 @@ func (m *Memory) ListContributors(_ context.Context) ([]Contributor, error) {
 func (m *Memory) InsertCrashReport(_ context.Context, r CrashReport) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.nextCrash++
+	r.ID = m.nextCrash
+	r.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	m.crashReports = append(m.crashReports, r)
 	return nil
 }
@@ -346,6 +349,9 @@ func (m *Memory) InsertCrashReport(_ context.Context, r CrashReport) error {
 func (m *Memory) InsertHarmReport(_ context.Context, r HarmReport) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.nextHarm++
+	r.ID = m.nextHarm
+	r.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	m.harmReports = append(m.harmReports, memoryHarm{HarmReport: r, createdAt: time.Now()})
 	return nil
 }

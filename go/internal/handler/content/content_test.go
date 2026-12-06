@@ -119,13 +119,14 @@ func TestContentRegistry(t *testing.T) {
 	if total != 135 {
 		t.Fatalf("total %d", total)
 	}
-	if impl != 14 {
-		t.Fatalf("implemented %d, want 14", impl)
+	if impl != 18 {
+		t.Fatalf("implemented %d, want 18", impl)
 	}
 	for _, name := range []string{
 		"banners", "categories", "apps", "app_detail", "link_click", "version",
 		"about_config_get", "notice_get", "contributors", "contributor_apps",
 		"crash_report", "harm_report", "video_config", "stats",
+		"crash_reports", "harm_reports", "harm_report_delete", "harm_report_status",
 	} {
 		if a := reg.Get(name); a == nil || !a.Implemented {
 			t.Fatalf("%s not implemented", name)

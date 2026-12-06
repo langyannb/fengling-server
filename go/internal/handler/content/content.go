@@ -10,6 +10,7 @@ import (
 
 type api struct {
 	store store.ContentStore
+	admin store.AdminContentStore
 }
 
 // Register attaches this batch's handlers. The store passed by main always
@@ -19,7 +20,11 @@ func Register(r *httpapi.Registry, st store.Store) {
 	if !ok {
 		panic("store does not implement store.ContentStore")
 	}
-	a := &api{store: cs}
+	as, ok := st.(store.AdminContentStore)
+	if !ok {
+		panic("store does not implement store.AdminContentStore")
+	}
+	a := &api{store: cs, admin: as}
 	r.Register("categories", a.categories)
 	r.Register("apps", a.apps)
 	r.Register("app_detail", a.appDetail)
@@ -34,6 +39,10 @@ func Register(r *httpapi.Registry, st store.Store) {
 	r.Register("harm_report", a.harmReport)
 	r.Register("video_config", a.videoConfig)
 	r.Register("stats", a.stats)
+	r.Register("crash_reports", a.crashReports)
+	r.Register("harm_reports", a.harmReports)
+	r.Register("harm_report_delete", a.harmReportDelete)
+	r.Register("harm_report_status", a.harmReportStatus)
 }
 
 func internal(c *httpapi.Ctx, err error) error {

@@ -205,3 +205,55 @@ func hmacSHA256(key []byte, msg string) []byte {
 
 // JoinPath is a small helper kept here so callers do not hand-build object keys.
 func JoinPath(parts ...string) string { return path.Join(parts...) }
+
+// Delete removes one object. A 404 counts as success: the caller wants the
+// object gone, not to learn whether it was still there.
+func (c *Client) Delete(ctx context.Context, key string) error {
+	if miss := c.cfg.Missing(); len(miss) > 0 {
+		return fmt.Errorf("%w: %s", ErrNotConfigured, strings.Join(miss, ", "))
+	}
+	if key == "" || strings.Contains(key, "..") || strings.HasPrefix(key, "/") {
+		return errors.New("s3: invalid key")
+	}
+	endpoint, err := url.Parse(c.cfg.Endpoint)
+	if err != nil {
+		return err
+	}
+	if endpoint.Scheme != "http" && endpoint.Scheme != "https" {
+		return errors.New("s3: endpoint must be http(s)")
+	}
+	empty := sha256.Sum256(nil)
+	payloadHash := hex.EncodeToString(empty[:])
+	host := endpoint.Host
+	canonicalURI := "/" + escapePath(c.cfg.Bucket+"/"+key)
+	target := strings.TrimRight(endpoint.String(), "/") + canonicalURI
+	now := time.Now().UTC()
+	amzDate := now.Format("20060102T150405Z")
+	auth := SignV4("DELETE", canonicalURI, "", host, c.cfg.Region, "s3",
+		c.cfg.AccessKey, c.cfg.SecretKey, amzDate, payloadHash,
+		[]string{"host", "x-amz-content-sha256", "x-amz-date"},
+		map[string]string{
+			"host":                 host,
+			"x-amz-content-sha256": payloadHash,
+			"x-amz-date":           amzDate,
+		})
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, target, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Amz-Content-Sha256", payloadHash)
+	req.Header.Set("X-Amz-Date", amzDate)
+	req.Header.Set("Authorization", auth)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("s3: delete failed: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}

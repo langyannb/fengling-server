@@ -15,6 +15,8 @@ import (
 	accounthandler "github.com/fengling/share-server/internal/handler/account"
 	adminhandler "github.com/fengling/share-server/internal/handler/admin"
 	adminlotteryhandler "github.com/fengling/share-server/internal/handler/adminlottery"
+	adminusershandler "github.com/fengling/share-server/internal/handler/adminusers"
+	adminvideohandler "github.com/fengling/share-server/internal/handler/adminvideo"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
 	contenthandler "github.com/fengling/share-server/internal/handler/content"
 	contentwritehandler "github.com/fengling/share-server/internal/handler/contentwrite"
@@ -82,6 +84,8 @@ func main() {
 	uchandler.Register(reg, st, s3client)
 	adminhandler.Register(reg, st, s3client)
 	adminlotteryhandler.Register(reg, st)
+	adminusershandler.Register(reg, st)
+	adminvideohandler.Register(reg, st, s3client)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,

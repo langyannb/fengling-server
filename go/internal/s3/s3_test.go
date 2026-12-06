@@ -96,3 +96,43 @@ func TestPutMissingConfig(t *testing.T) {
 		t.Fatal("expected ErrNotConfigured")
 	}
 }
+
+func TestDeleteFakeS3(t *testing.T) {
+	var gotMethod, gotPath, gotAuth, gotHash string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.RequestURI
+		gotAuth = r.Header.Get("Authorization")
+		gotHash = r.Header.Get("X-Amz-Content-Sha256")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	client := New(Config{
+		Endpoint: srv.URL, Bucket: "bucket", Region: "us-east-1",
+		AccessKey: "AK", SecretKey: "SK", PublicURL: "https://cdn.example",
+	})
+	if err := client.Delete(context.Background(), "chat/a b.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != http.MethodDelete {
+		t.Fatalf("method = %s", gotMethod)
+	}
+	if gotPath != "/bucket/chat/a%20b.mp4" {
+		t.Fatalf("path = %s", gotPath)
+	}
+	if !strings.Contains(gotAuth, "AWS4-HMAC-SHA256") || gotHash != emptySHA {
+		t.Fatalf("auth=%q hash=%q", gotAuth, gotHash)
+	}
+
+	notFound := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer notFound.Close()
+	c2 := New(Config{
+		Endpoint: notFound.URL, Bucket: "bucket", Region: "us-east-1",
+		AccessKey: "AK", SecretKey: "SK", PublicURL: "https://cdn.example",
+	})
+	if err := c2.Delete(context.Background(), "gone.mp4"); err != nil {
+		t.Fatalf("404 should be success: %v", err)
+	}
+}

@@ -32,6 +32,8 @@ type Memory struct {
 	banners         []Banner
 	settings        map[string]string
 	contributors    []Contributor
+	nextCrash       int64
+	nextHarm        int64
 	crashReports    []CrashReport
 	harmReports     []memoryHarm
 	playerCache     map[string]*PlayerCache
