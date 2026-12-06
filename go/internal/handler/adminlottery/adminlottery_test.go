@@ -551,3 +551,26 @@ func TestAdminActivityResetGuard(t *testing.T) {
 		t.Fatal("activity reset did not clear lottery notifications")
 	}
 }
+
+func TestAdminDrawsPagination(t *testing.T) {
+	srv, st := setup(t)
+	uid, _ := seedUser(t, st, "alice", "user")
+	_, admin := seedUser(t, st, "root", "admin")
+	p := st.AddLotteryPrize(store.LotteryPrize{Name: "P"})
+	for i := 1; i <= 25; i++ {
+		st.AddLotteryDraw(store.LotteryDraw{ID: int64(i), UserID: uid, PrizeID: p, Code: "CODE" + pad5(i)})
+	}
+	e := expectOK(t, get(srv, "admin_lottery_draws", "page=2&page_size=20", bearer(admin)))
+	var d struct {
+		List     []any `json:"list"`
+		Total    int   `json:"total"`
+		Page     int   `json:"page"`
+		PageSize int   `json:"page_size"`
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Total != 25 || len(d.List) != 5 || d.Page != 2 || d.PageSize != 20 {
+		t.Fatalf("draws pagination: %s", e.Data)
+	}
+}
