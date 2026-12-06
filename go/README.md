@@ -6,10 +6,11 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **91 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+- **109 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
   （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
-  抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9），后台抽奖域 15 个（B10）。
-- 其余 44 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9），后台抽奖域 15 个（B10），
+  基础写操作域 18 个（B11）。
+- 其余 26 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -40,6 +41,7 @@ go/
 ├── internal/handler/upload/      5 个 multipart 上传 action（B8）
 ├── internal/handler/admin/       19 个后台群/消息/私聊/标签 action（B9）
 ├── internal/handler/adminlottery/ 15 个后台抽奖 action（B10）
+├── internal/handler/contentwrite/ 18 个基础写 action（B11）
 ├── internal/s3/                  手写 SigV4 PUT（无 AWS SDK）
 ├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
@@ -266,6 +268,39 @@ location = /__go_api {
 - `admin_lottery_window_preview` 只读，返回窗口状态 + `daily_total_left/limit`。
 - `admin_lottery_draws` 支持 `prize_id/keyword` 筛选，keyword 匹配 code/username/nickname。
 
+## 基础写操作域（B11）
+
+实现分类/软件/链接/轮播/配置/投稿人 18 个写 action。
+
+**级联与孤儿处理（相对 PHP 的刻意收紧）：**
+
+- `category_delete`：PHP 把子分类提升为顶级，但被删分类下的 apps 会留下 `category_id` 指向不存在行；
+  Go 在事务里提升子分类，并把 `apps.category_id` 置 NULL。
+- `app_delete`：PHP 只删 apps + pan_links；Go 事务内删除该 app 的 clicks 和 pan_links，
+  把子软件的 `pack_id` 置 NULL，把 banner 的 `app_id` 置 NULL，再删 app。
+- `link_delete`：Go 事务内先删该链接的 clicks，再删 pan_links（PHP 留下孤儿 clicks）。
+- `contributor_delete`：Go 事务内先把 `apps.contributor_qq` 为该作者 QQ 的清空，再删 contributor
+  （PHP 会留下指向不存在投稿人的 contributor_qq）。
+
+**其它校验 / 修正：**
+
+- `category_create/update`：name 非空、≤50、UNIQUE 冲突返回 `分类名已存在`；父分类必须存在。
+- `app_create/update`：name 非空、≤100；`category_id>0` 必须存在；`pack_id>0` 必须存在；
+  `screenshots` 必须是 JSON 字符串数组、最多 20 条、单条 ≤500 字，服务端存规范化 JSON；
+  `release_date` 校验 YYYY-MM-DD；`new_flag=1/0` 分别标新 3 天/立即取消。
+- app 更新只写显式字段；`category_id=0`/`pack_id=0` 清为 NULL，`release_date=""` 清空。
+- `link_create/update`：app 必须存在；url 必须 http(s)；`pan_type` 白名单
+  `uc/quark/baidu/ali/other`；label/password ≤50。
+- `banner_create/update`：`app_id>0` 必须存在；非空 url 必须 http(s)；title ≤100。
+- `version_update`：完整替换 `latest_version`，未提交字段回默认；url http(s)、update_mode
+  `internal/external`、release_date YYYY-MM-DD。**未实现 PHP 的 S3 HEAD 自动取 size_mb**，未填按 0。
+- `about_config_set` / `notice_set`：完整替换对应 settings 行，未提交字段存空串/默认值，
+  因此能真正清空；`notice_set.mode` 仍不校验（同 PHP）。
+- 链接 `(app_id, pan_type)` **没有唯一约束**，与 schema/PHP 一致，重复链接允许存在。
+- 所有物理删除的 `id<=0` 一律 400（PHP 对部分删除没有该守卫）。
+- `category/app/banner/link/version/about` 的生成表 `ActionSpec.Admin` 原为 false，已改为 true
+  （OpenAPI 生成遗漏；`openapi/` 文件未改）。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -283,7 +318,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **44 个 action 仍是 501**，包括剩余后台管理、UC、部分抽奖/社交写接口等。
+1. **26 个 action 仍是 501**，包括剩余后台管理、UC、部分抽奖/社交写接口等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
@@ -314,3 +349,8 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
     改为必须显式 `all/used/unused`，缺参/非法值 400（PHP 的 bug 已修正）。
 19. `admin_lottery_activity_reset` 与 `admin_lottery_quota_reset_all` 增加了契约没有的 `confirm=1`
     守卫；缺参返回 400 且不改数据。
+20. 基础写操作中，`category_delete` 会把 apps.category_id 置 NULL；`app_delete` 清理 clicks/子软件
+    pack_id/banner.app_id；`link_delete` 清理 clicks；`contributor_delete` 清空 apps.contributor_qq。
+    PHP 对这些关联要么不清理，要么放任孤儿。
+21. `screenshots` 在 Go 侧会校验并规范化 JSON；link/banner 增加了 URL、app 存在、pan_type 白名单
+    校验；`version_update` 未实现 PHP 的 S3 HEAD 自动计算 size_mb。

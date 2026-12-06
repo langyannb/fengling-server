@@ -17,6 +17,7 @@ import (
 	adminlotteryhandler "github.com/fengling/share-server/internal/handler/adminlottery"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
 	contenthandler "github.com/fengling/share-server/internal/handler/content"
+	contentwritehandler "github.com/fengling/share-server/internal/handler/contentwrite"
 	lotteryhandler "github.com/fengling/share-server/internal/handler/lottery"
 	notificationhandler "github.com/fengling/share-server/internal/handler/notification"
 	pmhandler "github.com/fengling/share-server/internal/handler/pm"
@@ -57,6 +58,7 @@ func main() {
 	authhandler.Register(reg, mail)
 	realtime.Register(reg, cfg.WSURL)
 	contenthandler.Register(reg, st)
+	contentwritehandler.Register(reg, st)
 	accounthandler.Register(reg, st, mail)
 	wsNotify := notify.New(cfg.NotifyURL, cfg.NotifyToken, logger)
 	if wsNotify == nil {
