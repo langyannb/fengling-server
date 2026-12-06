@@ -79,6 +79,7 @@ type Mention struct {
 type Message struct {
 	ID            int64
 	GroupID       int64
+	GroupName     string
 	UserID        int64
 	Nickname      string
 	Username      string

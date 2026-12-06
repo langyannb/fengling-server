@@ -185,6 +185,7 @@ func toMessageResp(m store.Message, quotes map[int64]store.Quote) messageResp {
 		Role: m.Role, Tags: userTags(m.Tags), MsgType: m.MsgType,
 		At: parseAtUsers(m.AtUsers), QuoteID: m.QuoteID,
 		IsRecalled: m.IsRecalled, CreatedAt: m.CreatedAt, TimeText: timeText(m.CreatedAt),
+		GroupName: m.GroupName,
 	}
 	if r.Role == "" {
 		r.Role = "user"

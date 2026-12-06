@@ -110,3 +110,28 @@ func imageExtOK(kind, ext string, allowGif bool) bool {
 	}
 	return false
 }
+
+// MediaInfo is the exported view of a detected image (used by the admin group
+// icon upload, which shares this validation).
+type MediaInfo struct {
+	Kind   string
+	MIME   string
+	Width  int
+	Height int
+}
+
+func InspectImage(data []byte) (MediaInfo, error) {
+	meta, err := detectImage(data)
+	if err != nil {
+		return MediaInfo{}, err
+	}
+	return MediaInfo{Kind: meta.Kind, MIME: meta.MIME, Width: meta.Width, Height: meta.Height}, nil
+}
+
+func CompressImage(data []byte, info MediaInfo, maxWidth, quality int) ([]byte, error) {
+	return compressImage(data, imageMeta{Kind: info.Kind, MIME: info.MIME, Width: info.Width, Height: info.Height}, maxWidth, quality)
+}
+
+func ImageExtension(mime string) string { return extForMIME(mime) }
+
+func NewObjectKey(dir, ext string) string { return objectKey(dir, ext) }

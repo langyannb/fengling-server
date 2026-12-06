@@ -13,6 +13,7 @@ import (
 
 	"github.com/fengling/share-server/internal/config"
 	accounthandler "github.com/fengling/share-server/internal/handler/account"
+	adminhandler "github.com/fengling/share-server/internal/handler/admin"
 	authhandler "github.com/fengling/share-server/internal/handler/auth"
 	contenthandler "github.com/fengling/share-server/internal/handler/content"
 	lotteryhandler "github.com/fengling/share-server/internal/handler/lottery"
@@ -72,6 +73,7 @@ func main() {
 		logger.Warn("object storage not configured: uploads will answer 500", "missing", miss)
 	}
 	uploadhandler.Register(reg, st, s3client)
+	adminhandler.Register(reg, st, s3client)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,

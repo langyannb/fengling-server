@@ -6,11 +6,10 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **57 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+- **76 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
   （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
-  抽奖/通知域 6 个（B7），以及上传域 5 个：`user_avatar`、`upload`、`upload_apk`、
-  `social_image_upload`、`social_video_upload`（B8）。
-- 其余 78 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9）。
+- 其余 59 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -39,6 +38,7 @@ go/
 ├── internal/handler/lottery/     3 个抽奖 action（B7）
 ├── internal/handler/notification/ 3 个通知 action（B7）
 ├── internal/handler/upload/      5 个 multipart 上传 action（B8）
+├── internal/handler/admin/       19 个后台群/消息/私聊/标签 action（B9）
 ├── internal/s3/                  手写 SigV4 PUT（无 AWS SDK）
 ├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
@@ -233,6 +233,22 @@ location = /__go_api {
   上传返回 HTTP 500 `对象存储未配置 (...)`，不会 panic。
 - 群聊/私聊的 `chat/` 前缀改为读取 `FENGLING_S3_PUBLIC_URL + '/chat/'`，未配置时回退旧生产域名。
 
+## 后台域（一）（B9）
+
+实现 19 个管理员 action：群组/群成员/群消息、通知下发与列表、私聊管理、用户标签。
+
+**刻意偏离旧 PHP 的危险默认值：**
+
+- `admin_notification_delete`：PHP 在 `id<=0` 时清空全站通知。Go 改为：只有显式 `all=1` 才清空；
+  `id<=0`（且没有 `all=1`）返回 400 `参数错误`，**一行都不删**。
+- `admin_social_message_clear`：PHP 不传参数时清空全部群消息。Go 要求显式提供
+  `group_id>0` 或非空 `keyword`，两者都没有返回 400，**一行都不删**。
+- `admin_group_save` 更新：PHP 会用量默认值覆盖未提交的 `icon/description/sort_order/is_active`。
+  Go 改为只更新显式提交的字段（`name/notice` 也不再用隐式默认值）；新建时仍补齐默认值。
+- 以上三项均有测试证明缺参/`id<=0` 时数据行数不变。
+- `admin_group_save` 的 `icon_file` 复用上传域的魔数/解压校验、256 宽压缩和手写 SigV4。
+- 后台群列表的 `message_count` 统计全部消息（含已撤回），与公开列表的“未撤回”口径不同。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -250,7 +266,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **78 个 action 仍是 501**，包括后台管理、UC、剩余社交/抽奖写接口等。
+1. **59 个 action 仍是 501**，包括剩余后台管理、UC、部分抽奖/社交写接口等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
