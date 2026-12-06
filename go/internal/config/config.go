@@ -12,11 +12,13 @@ import (
 // Config is the complete runtime configuration. Nothing here reads a file:
 // every value comes from an environment variable, so no secret is stored in git.
 type Config struct {
-	Addr     string // HTTP listen address, e.g. ":8080"
-	Store    string // "memory" or "mysql"
-	DSN      string // go-sql-driver/mysql DSN, required when Store=mysql
-	LogLevel string // debug|info|warn|error
-	WSURL    string // advertised WebSocket endpoint for the deprecated stream action
+	Addr        string // HTTP listen address, e.g. ":8080"
+	Store       string // "memory" or "mysql"
+	DSN         string // go-sql-driver/mysql DSN, required when Store=mysql
+	LogLevel    string // debug|info|warn|error
+	WSURL       string // advertised WebSocket endpoint for the deprecated stream action
+	NotifyURL   string // ws gateway /internal/publish URL
+	NotifyToken string // shared secret for /internal/publish
 
 	CORSOrigins        []string // empty means no CORS headers at all
 	RateLimitPerMinute int      // 0 disables the limiter
@@ -39,6 +41,8 @@ func Load() (*Config, error) {
 		DSN:                os.Getenv("FENGLING_DB_DSN"),
 		LogLevel:           strings.ToLower(env("FENGLING_LOG_LEVEL", "info")),
 		WSURL:              env("FENGLING_WS_URL", "ws://127.0.0.1:9101/ws"),
+		NotifyURL:          os.Getenv("FENGLING_WS_NOTIFY_URL"),
+		NotifyToken:        os.Getenv("FENGLING_WS_NOTIFY_TOKEN"),
 		CORSOrigins:        splitList(os.Getenv("FENGLING_CORS_ORIGINS")),
 		RateLimitPerMinute: envInt("FENGLING_RATE_LIMIT_PER_MINUTE", 240),
 		ClientIPHeader:     env("FENGLING_CLIENT_IP_HEADER", "X-Real-IP"),

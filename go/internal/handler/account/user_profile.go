@@ -2,7 +2,6 @@ package accounthandler
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/fengling/share-server/internal/httpapi"
@@ -141,35 +140,7 @@ func muteReason(m *store.MuteState) string {
 	return m.Reason
 }
 
-// muteLeftText mirrors mute_left_text(): 永久 / 剩余 N 天|小时|分钟.
+// muteLeftText delegates to the shared store helper.
 func muteLeftText(m *store.MuteState) string {
-	if m == nil {
-		return ""
-	}
-	if m.UntilAt == nil {
-		return "永久"
-	}
-	t, err := time.ParseInLocation("2006-01-02 15:04:05", *m.UntilAt, time.Local)
-	if err != nil {
-		return ""
-	}
-	left := t.Unix() - time.Now().Unix()
-	if left <= 0 {
-		return ""
-	}
-	switch {
-	case left >= 86400:
-		return fmt.Sprintf("剩余 %d 天", maxInt(1, int(left/86400)))
-	case left >= 3600:
-		return fmt.Sprintf("剩余 %d 小时", maxInt(1, int(left/3600)))
-	default:
-		return fmt.Sprintf("剩余 %d 分钟", maxInt(1, int((left+59)/60)))
-	}
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
+	return m.LeftText(time.Now())
 }

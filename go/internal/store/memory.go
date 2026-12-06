@@ -39,6 +39,26 @@ type Memory struct {
 	messages []memoryMessage
 	convs    map[[2]int64]int64
 	mutes    []memoryMute
+
+	// group chat
+	nextGroup       int64
+	nextGroupMember int64
+	nextGroupMsg    int64
+	groups          []Group
+	groupMembers    []memoryGroupMember
+	groupMessages   []Message
+	groupReads      map[string]int64
+	groupMutes      map[string]bool
+	clientMsgs      map[string]SentMessage
+	notifRows       []Notification
+}
+
+type memoryGroupMember struct {
+	seq      int64
+	groupID  int64
+	userID   int64
+	role     string
+	joinedAt string
 }
 
 type memoryMessage struct {
@@ -71,11 +91,14 @@ type memoryCaptcha struct {
 // NewMemory returns an empty memory store.
 func NewMemory() *Memory {
 	return &Memory{
-		users:    make(map[int64]*User),
-		sessions: make(map[string]int64),
-		captchas: make(map[string]memoryCaptcha),
-		settings: make(map[string]string),
-		convs:    make(map[[2]int64]int64),
+		users:      make(map[int64]*User),
+		sessions:   make(map[string]int64),
+		captchas:   make(map[string]memoryCaptcha),
+		settings:   make(map[string]string),
+		convs:      make(map[[2]int64]int64),
+		groupReads: make(map[string]int64),
+		groupMutes: make(map[string]bool),
+		clientMsgs: make(map[string]SentMessage),
 	}
 }
 
@@ -191,11 +214,21 @@ func (m *Memory) ClearUserTokenIfMatch(_ context.Context, token string) error {
 	return nil
 }
 
-func (m *Memory) PushNotification(_ context.Context, _ int64, _, _, _ string) error {
+func (m *Memory) PushNotification(_ context.Context, userID int64, title, content, typ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.notifs++
+	m.notifRows = append(m.notifRows, Notification{UserID: userID, Title: title, Content: content, Type: typ})
 	return nil
+}
+
+// NotificationRows returns pushed/merged notifications for assertions.
+func (m *Memory) NotificationRows() []Notification {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Notification, len(m.notifRows))
+	copy(out, m.notifRows)
+	return out
 }
 
 func (m *Memory) EmailExists(_ context.Context, email string) (bool, error) {

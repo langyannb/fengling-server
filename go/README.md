@@ -6,12 +6,13 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **26 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
-  （B2），内容域 14 个：`categories`、`apps`、`app_detail`、`banners`、`link_click`、
-  `version`、`about_config_get`、`notice_get`、`contributors`、`contributor_apps`、
-  `crash_report`、`harm_report`、`video_config`、`stats`（B3），以及账号资料域 5 个：
-  `user_update`、`user_password`、`user_profile`、`email_verify_send`、`email_verify`（B4）。
-- 其余 109 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+- **41 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+  （B2），内容域 14 个（B3），账号资料域 5 个（B4），以及群聊域 15 个：
+  `social_groups`、`social_group`、`social_messages`、`social_send`、`social_read`、
+  `social_recall`、`social_group_join`、`social_group_leave`、`social_mute_set`、
+  `social_group_notice_set`、`social_group_allmute_set`、`social_group_members`、
+  `social_group_images`、`admin_user_mute`、`admin_user_unmute`（B5）。
+- 其余 94 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -35,6 +36,8 @@ go/
 ├── internal/handler/auth/        6 个认证 action
 ├── internal/handler/content/     14 个公开只读内容 action（B3）
 ├── internal/handler/account/     5 个账号资料 action（B4）
+├── internal/handler/social/      15 个群聊 action（B5，上传除外）
+├── internal/notify/              群消息写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
 ├── internal/migrate/             baseline 加载器（不连库）
@@ -85,6 +88,8 @@ curl -s 'http://127.0.0.1:8080/healthz'
 | `FENGLING_CLIENT_IP_HEADER` | `X-Real-IP` | 由 nginx 覆盖写入 |
 | `FENGLING_LOG_LEVEL` | `info` | `debug/info/warn/error` |
 | `FENGLING_WS_URL` | `ws://127.0.0.1:9101/ws` | `stream` 410 文案里的 WS 地址 |
+| `FENGLING_WS_NOTIFY_URL` | 空 | ws `/internal/publish` 完整 URL；空则跳过群消息推送 |
+| `FENGLING_WS_NOTIFY_TOKEN` | 空 | `/internal/publish` 的 `X-Notify-Token`；任一为空都会在启动时 warning |
 | `FENGLING_SMTP_HOST` | 空 | 为空时 `send_code` 返回“邮件发送失败” |
 | `FENGLING_SMTP_PORT` | `587` | 465 走隐式 TLS，其他走 STARTTLS |
 | `FENGLING_SMTP_USER/PASS/FROM` | 空 | SMTP 凭据 |
@@ -164,6 +169,21 @@ location = /__go_api {
 - `email_verify_send` / `email_verify` 与 B2 的 `send_code` 一致：图形验证码先消费再比较，
   验证码 `tries>=5` 作废，验证码先消费再查邮箱占用；QQ 邮箱在头像为空时自动补 QQ 头像。
 
+## 群聊域（B5）
+
+- 读取接口（`social_groups`、`social_group`、`social_messages` 需登录、`social_group_members`、
+  `social_group_images`）不校验群成员，游客可预览；写操作才校验加入/禁言/全体禁言。
+- `social_messages` 的 `around_id` 是「目标前后各 `max(5, floor(limit/2))` 条」，
+  与 `pm_messages` 的「只取 `id<=around` 的最近 limit 条」不同；`has_more_before` 是 bool。
+- `social_send`：非管理员必须先加入群；发送顺序为「幂等 → 群 → 成员 → 全体禁言 → 个人禁言 →
+  内容/媒体校验 → 2 秒限速」。
+- `client_msg_id` 幂等复用基线已有的 `ws_client_msgs`（`user_id + client_msg_id`），
+  因为基线 `social_messages` 没有 `client_msg_id` 列；PHP 只在列存在时启用该幂等。
+- `social_send` 成功写库后 POST `FENGLING_WS_NOTIFY_URL`（`X-Notify-Token`，
+  body `{"kind":"group","id":<msgid>}`）；未配置或上游失败只记 warning，不影响发送结果。
+- 通知按 P0 补丁行为**只发给群成员**：`@所有人`/`@单人`/普通新消息/群公告都不再发给非成员；
+  普通新消息跳过免打扰与已被 @ 的人，公告不受免打扰影响。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -181,7 +201,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **109 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+1. **94 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
@@ -191,4 +211,10 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 6. `send_code` 的 SMTP 失败文案与 PHP 一致，但 465 端口用隐式 TLS 的分支未经真实
    SMTP 联调。
 7. 现阶段没有实现 `upload`/`user_avatar` 的 multipart 处理。
-8. 内存 store 仅用于测试/联调，不能用于生产。
+8. **`social_image_upload` / `social_video_upload` 仍是 501**（multipart + S3 单独一批）。
+9. **`social_group.message_count`**：PHP 单群详情实际输出 0（没算该字段），Go 返回未撤回消息数，
+   与 `social_groups` 列表保持一致。
+10. **群消息通知只发群成员**是按本轮 P0 要求实现的；当前仓库的 `api.php` 仍遍历全部启用用户。
+11. **`client_msg_id` 幂等**用基线已有的 `ws_client_msgs` 表，而不是 `social_messages.client_msg_id`；
+   跨 PHP/Go 路径的幂等不互通。
+12. 内存 store 仅用于测试/联调，不能用于生产。
