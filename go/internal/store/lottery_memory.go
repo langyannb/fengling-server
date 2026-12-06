@@ -19,6 +19,9 @@ func (m *Memory) AddLotteryPrize(p LotteryPrize) int64 {
 	if p.IsActive == 0 {
 		p.IsActive = 1
 	}
+	if p.CreatedAt == "" {
+		p.CreatedAt = nowString()
+	}
 	m.lotteryPrizes = append(m.lotteryPrizes, p)
 	return p.ID
 }
@@ -28,7 +31,7 @@ func (m *Memory) AddLotteryCode(prizeID int64, code string) int64 {
 	defer m.mu.Unlock()
 	m.nextLotteryCode++
 	id := m.nextLotteryCode
-	m.lotteryCodes = append(m.lotteryCodes, LotteryCode{ID: id, PrizeID: prizeID, Code: code})
+	m.lotteryCodes = append(m.lotteryCodes, LotteryCode{ID: id, PrizeID: prizeID, Code: code, CreatedAt: nowString()})
 	return id
 }
 
@@ -279,4 +282,18 @@ func (m *Memory) DrawLottery(_ context.Context, req LotteryDrawRequest) (*Lotter
 	return &LotteryDrawResult{
 		ID: drawID, PrizeID: pick.ID, PrizeName: pick.Name, CardType: pick.CardType, Code: code.Code,
 	}, nil
+}
+
+// MarkLotteryCodeUsed seeds a used code for admin tests.
+func (m *Memory) MarkLotteryCodeUsed(codeID, userID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.lotteryCodes {
+		if m.lotteryCodes[i].ID == codeID {
+			m.lotteryCodes[i].UserID = userID
+			at := nowString()
+			m.lotteryCodes[i].UsedAt = &at
+			return
+		}
+	}
 }

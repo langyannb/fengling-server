@@ -6,10 +6,10 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **76 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+- **91 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
   （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
-  抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9）。
-- 其余 59 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  抽奖/通知域 6 个（B7），上传域 5 个（B8），后台域（一）19 个（B9），后台抽奖域 15 个（B10）。
+- 其余 44 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -39,6 +39,7 @@ go/
 ├── internal/handler/notification/ 3 个通知 action（B7）
 ├── internal/handler/upload/      5 个 multipart 上传 action（B8）
 ├── internal/handler/admin/       19 个后台群/消息/私聊/标签 action（B9）
+├── internal/handler/adminlottery/ 15 个后台抽奖 action（B10）
 ├── internal/s3/                  手写 SigV4 PUT（无 AWS SDK）
 ├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
@@ -249,6 +250,22 @@ location = /__go_api {
 - `admin_group_save` 的 `icon_file` 复用上传域的魔数/解压校验、256 宽压缩和手写 SigV4。
 - 后台群列表的 `message_count` 统计全部消息（含已撤回），与公开列表的“未撤回”口径不同。
 
+## 后台抽奖域（B10）
+
+- `admin_lottery_codes_delete`：**修正 PHP 的 status bug**。PHP 除 `all` 外一律删未使用，传 `used`
+  也删未使用；Go 要求 `status` 显式为 `all/used/unused`，缺参/非法值 400。`used` 只删已使用卡密，
+  `unused` 只删未使用，`all`（必须 `prize_id>0`）连中奖记录一起删。
+- `admin_lottery_activity_reset`：必须显式 `confirm=1`；事务内执行 quota/daily/activity，
+  activity 可退卡密、删中奖记录和 `type=lottery` 通知。缺 confirm 一行不动。
+- `admin_lottery_quota_reset_all`：批量重置全部用户额度，必须显式 `confirm=1`。
+- `admin_lottery_prize_delete`：已有中奖记录拒绝；否则事务删卡密+奖项。
+- `admin_lottery_codes_import`：行格式 `^[A-Za-z0-9_\-]{6,64}$`；文件内重复、库内重复都计
+  duplicate，非法格式计 invalid，重复不会让整批失败；MySQL 每 500 行分批 `INSERT IGNORE`。
+- `admin_lottery_config_set`：未提交字段沿用旧值；`per_user_limit=0` 原样保存为 0（0 次），
+  `weight=0` 奖项也原样保存（读取/抽奖时按 100 解释），不做“顺手修正”。
+- `admin_lottery_window_preview` 只读，返回窗口状态 + `daily_total_left/limit`。
+- `admin_lottery_draws` 支持 `prize_id/keyword` 筛选，keyword 匹配 code/username/nickname。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -266,7 +283,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **59 个 action 仍是 501**，包括剩余后台管理、UC、部分抽奖/社交写接口等。
+1. **44 个 action 仍是 501**，包括剩余后台管理、UC、部分抽奖/社交写接口等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
@@ -293,3 +310,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
     Go 侧尚未迁移该清理任务。
 17. 对象存储只用 fake S3 测试过，未连真实 S3/R2；SigV4 正确性由 AWS 官方 `get-vanilla`
     向量与签名密钥向量保证。
+18. `admin_lottery_codes_delete` 的契约 enum 只有 `unused/all` 且默认 `unused`；Go 按安全要求
+    改为必须显式 `all/used/unused`，缺参/非法值 400（PHP 的 bug 已修正）。
+19. `admin_lottery_activity_reset` 与 `admin_lottery_quota_reset_all` 增加了契约没有的 `confirm=1`
+    守卫；缺参返回 400 且不改数据。

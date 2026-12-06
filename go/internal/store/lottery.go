@@ -14,20 +14,24 @@ type LotteryUser struct {
 }
 
 type LotteryPrize struct {
-	ID       int64
-	Name     string
-	CardType string
-	Weight   int
-	Left     int
-	IsActive int
+	ID          int64
+	Name        string
+	CardType    string
+	Description string
+	SortOrder   int64
+	Weight      int
+	Left        int
+	IsActive    int
+	CreatedAt   string
 }
 
 type LotteryCode struct {
-	ID      int64
-	PrizeID int64
-	Code    string
-	UserID  int64
-	UsedAt  *string
+	ID        int64
+	PrizeID   int64
+	Code      string
+	UserID    int64
+	UsedAt    *string
+	CreatedAt string
 }
 
 type LotteryDraw struct {

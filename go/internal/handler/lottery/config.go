@@ -20,24 +20,24 @@ type lotteryWindow struct {
 }
 
 type lotteryConfig struct {
-	Enabled         int
-	Title           string
-	Content         string
-	SuccessText     string
-	EmptyText       string
-	PerUserLimit    int
-	DailyLimit      int
-	WeekLimit       int
-	DailyResetTime  string
-	CooldownSeconds int
-	DailyTotalLimit int
-	WindowsEnabled  int
-	Windows         []lotteryWindow
-	StartDate       string
-	EndDate         string
-	ShowPrizes      int
-	ShowStock       int
-	NotifyWinner    int
+	Enabled         int             `json:"enabled"`
+	Title           string          `json:"title"`
+	Content         string          `json:"content"`
+	SuccessText     string          `json:"success_text"`
+	EmptyText       string          `json:"empty_text"`
+	PerUserLimit    int             `json:"per_user_limit"`
+	DailyLimit      int             `json:"daily_limit"`
+	WeekLimit       int             `json:"week_limit"`
+	DailyResetTime  string          `json:"daily_reset_time"`
+	CooldownSeconds int             `json:"cooldown_seconds"`
+	DailyTotalLimit int             `json:"daily_total_limit"`
+	WindowsEnabled  int             `json:"windows_enabled"`
+	Windows         []lotteryWindow `json:"windows"`
+	StartDate       string          `json:"start_date"`
+	EndDate         string          `json:"end_date"`
+	ShowPrizes      int             `json:"show_prizes"`
+	ShowStock       int             `json:"show_stock"`
+	NotifyWinner    int             `json:"notify_winner"`
 }
 
 func defaultConfig() *lotteryConfig {
