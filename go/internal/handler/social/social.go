@@ -14,17 +14,19 @@ import (
 	"github.com/fengling/share-server/internal/store"
 )
 
-const s3ChatPrefix = "https://fengling.cn-nb2.rains3.com/chat/"
+const defaultChatPrefix = "https://fengling.cn-nb2.rains3.com/chat/"
 
 type api struct {
-	store    store.Store
-	profile  store.ProfileStore
-	social   store.SocialStore
-	notifier *notify.Notifier
+	store      store.Store
+	profile    store.ProfileStore
+	social     store.SocialStore
+	notifier   *notify.Notifier
+	chatPrefix string
 }
 
-// Register attaches this batch's 15 group actions.
-func Register(r *httpapi.Registry, st store.Store, notifier *notify.Notifier) {
+// Register attaches this batch's 15 group actions. chatPublicURL is the
+// configured S3_PUBLIC_URL; empty keeps the legacy production prefix.
+func Register(r *httpapi.Registry, st store.Store, notifier *notify.Notifier, chatPublicURL string) {
 	ss, ok := st.(store.SocialStore)
 	if !ok {
 		panic("store does not implement store.SocialStore")
@@ -33,7 +35,11 @@ func Register(r *httpapi.Registry, st store.Store, notifier *notify.Notifier) {
 	if !ok {
 		panic("store does not implement store.ProfileStore")
 	}
-	a := &api{store: st, profile: ps, social: ss, notifier: notifier}
+	prefix := defaultChatPrefix
+	if strings.TrimSpace(chatPublicURL) != "" {
+		prefix = strings.TrimRight(chatPublicURL, "/") + "/chat/"
+	}
+	a := &api{store: st, profile: ps, social: ss, notifier: notifier, chatPrefix: prefix}
 	r.Register("social_groups", a.groups)
 	r.Register("social_group", a.group)
 	r.Register("social_messages", a.messages)

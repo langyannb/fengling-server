@@ -31,7 +31,7 @@ func setup(t *testing.T, notifyURL, notifyToken string) (*httpapi.Server, *store
 	if notifyURL != "" {
 		n = notify.New(notifyURL, notifyToken, nil)
 	}
-	socialhandler.Register(reg, st, n)
+	socialhandler.Register(reg, st, n, "")
 	return httpapi.New(cfg, st, reg, nil), st
 }
 
@@ -123,7 +123,7 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 func TestSocialRegistry(t *testing.T) {
 	st := store.NewMemory()
 	reg := httpapi.NewRegistry()
-	socialhandler.Register(reg, st, nil)
+	socialhandler.Register(reg, st, nil, "")
 	impl, total := reg.Stats()
 	if total != 135 || impl != 15 {
 		t.Fatalf("impl/total = %d/%d, want 15/135", impl, total)

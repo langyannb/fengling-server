@@ -6,11 +6,11 @@
 ## 状态
 
 - **135 / 135 个 action 已注册**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- **52 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
+- **57 个已实现**：`login`、`register`、`send_code`、`user_me`、`logout`、`captcha`、`stream`
   （B2），内容域 14 个（B3），账号资料域 5 个（B4），群聊域 15 个（B5），私聊域 5 个（B6），
-  以及抽奖/通知域 6 个：`lottery_info`、`lottery_draw`、`lottery_records`、`notifications`、
-  `notification_read`、`notification_delete`（B7）。
-- 其余 83 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
+  抽奖/通知域 6 个（B7），以及上传域 5 个：`user_avatar`、`upload`、`upload_apk`、
+  `social_image_upload`、`social_video_upload`（B8）。
+- 其余 78 个返回 `HTTP 501 + code 501 + msg "接口未实现: <action>"`。
   启动日志会打印完整的未实现名单和 `implemented/total` 计数。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
@@ -38,6 +38,8 @@ go/
 ├── internal/handler/pm/          5 个私聊 action（B6）
 ├── internal/handler/lottery/     3 个抽奖 action（B7）
 ├── internal/handler/notification/ 3 个通知 action（B7）
+├── internal/handler/upload/      5 个 multipart 上传 action（B8）
+├── internal/s3/                  手写 SigV4 PUT（无 AWS SDK）
 ├── internal/notify/              群消息/私聊写库后 POST ws /internal/publish
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
@@ -91,6 +93,12 @@ curl -s 'http://127.0.0.1:8080/healthz'
 | `FENGLING_WS_URL` | `ws://127.0.0.1:9101/ws` | `stream` 410 文案里的 WS 地址 |
 | `FENGLING_WS_NOTIFY_URL` | 空 | ws `/internal/publish` 完整 URL；空则跳过群消息推送 |
 | `FENGLING_WS_NOTIFY_TOKEN` | 空 | `/internal/publish` 的 `X-Notify-Token`；任一为空都会在启动时 warning |
+| `FENGLING_S3_ENDPOINT` | 空 | S3 端点（path-style）；缺失则上传返回 500 |
+| `FENGLING_S3_BUCKET` | 空 | 存储桶 |
+| `FENGLING_S3_REGION` | 空 | SigV4 区域 |
+| `FENGLING_S3_ACCESS_KEY` | 空 | Access Key |
+| `FENGLING_S3_SECRET_KEY` | 空 | Secret Key |
+| `FENGLING_S3_PUBLIC_URL` | 空 | 公共读地址，也是 `chat/` 前缀的来源 |
 | `FENGLING_SMTP_HOST` | 空 | 为空时 `send_code` 返回“邮件发送失败” |
 | `FENGLING_SMTP_PORT` | `587` | 465 走隐式 TLS，其他走 STARTTLS |
 | `FENGLING_SMTP_USER/PASS/FROM` | 空 | SMTP 凭据 |
@@ -212,6 +220,19 @@ location = /__go_api {
 - `notification_read` 支持单条与 `all=1`；单条只改自己的行。
 - `notification_delete` 只删自己的（`WHERE id AND user_id`），不存在/他人 id 返回成功但不删。
 
+## 上传域（B8）
+
+- 5 个上传全部按内容校验：JPEG/PNG/GIF/WebP 魔数 + `DecodeConfig`，MP4/MOV 的 `ftyp`，
+  MKV/WebM 的 EBML DocType，APK 用 `archive/zip` 并要求 `AndroidManifest.xml`。
+  文件扩展名与检测结果不符、声明的 `Content-Type` 与实际不符都会被拒绝。
+- 对象 key 完全由服务端生成（目录 + 时间 + 随机串 + 检测出的扩展名），文件名只用于校验。
+- 图片压到 1600/512 宽（JPEG quality 80/90，PNG 重编码）；WebP 无编码器、GIF 会丢动画，
+  这两类保留原图。压缩失败回退原图并写 warn。
+- `upload_apk` 的 key 改为 `apk/fengling_<Ymd_His>_<8hex>.apk`，同秒上传不再互相覆盖。
+- S3 是手写 SigV4 PUT（`internal/s3`），配置六项全部来自环境变量；缺任一项启动 warning，
+  上传返回 HTTP 500 `对象存储未配置 (...)`，不会 panic。
+- 群聊/私聊的 `chat/` 前缀改为读取 `FENGLING_S3_PUBLIC_URL + '/chat/'`，未配置时回退旧生产域名。
+
 ## 迁移
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
@@ -229,7 +250,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ## 已知偏差 / 未覆盖
 
-1. **83 个 action 仍是 501**，包括业务写接口、上传、UC、抽奖、社交、私聊等。
+1. **78 个 action 仍是 501**，包括后台管理、UC、剩余社交/抽奖写接口等。
 2. **SSE 已移除**：`stream` 返回 410 + WS 地址；不再实现 `sse_run()`。
 3. **图形验证码是 Go 绘制的 280×100 PNG**，用内置 5×7 点阵字体，不依赖 GD/TTF；
    token、180 秒有效、一次性（输错也作废）行为与 PHP 一致，但字形和 PHP 不完全相同。
@@ -248,3 +269,11 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 12. `lottery_draw` 额外锁 `settings.lottery_config` 行来串行化全站每日上限，比 PHP 的先查后写更严格；
    吞吐会低于 PHP，但不会超发。MySQL 分支未连真实库验证。
 13. 内存 store 仅用于测试/联调，不能用于生产。
+14. **`upload` / `upload_apk` 的生成表 `ActionSpec.Admin` 仍是 false**（OpenAPI 生成遗漏），
+    handler 里已强制管理员 403；未再改契约文件 `openapi/`。
+15. WebP/GIF 不做重编码：标准库与 `golang.org/x/image` 只有 WebP 解码没有编码，GIF 重编码会丢动画。
+   这两种格式保留原图（已通过魔数/尺寸校验）。`golang.org/x/image` 仅用于 WebP 解码和缩放。
+16. `social_video_upload` 的 `cleaned` 固定 0：PHP 的上传后自动清理依赖服务器磁盘/视频表扫描，
+    Go 侧尚未迁移该清理任务。
+17. 对象存储只用 fake S3 测试过，未连真实 S3/R2；SigV4 正确性由 AWS 官方 `get-vanilla`
+    向量与签名密钥向量保证。

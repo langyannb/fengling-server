@@ -31,7 +31,7 @@ func setup(t *testing.T, notifyURL, notifyToken string) (*httpapi.Server, *store
 	if notifyURL != "" {
 		n = notify.New(notifyURL, notifyToken, nil)
 	}
-	pmhandler.Register(reg, st, n)
+	pmhandler.Register(reg, st, n, "")
 	return httpapi.New(cfg, st, reg, nil), st
 }
 
@@ -124,7 +124,7 @@ func TestPMRegistry(t *testing.T) {
 	_, _ = setup(t, "", "")
 	st := store.NewMemory()
 	reg := httpapi.NewRegistry()
-	pmhandler.Register(reg, st, nil)
+	pmhandler.Register(reg, st, nil, "")
 	impl, total := reg.Stats()
 	if total != 135 || impl != 5 {
 		t.Fatalf("impl/total = %d/%d, want 5/135", impl, total)

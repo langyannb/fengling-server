@@ -77,13 +77,13 @@ func (a *api) send(c *httpapi.Ctx) error {
 
 	content := strings.TrimSpace(c.String("content", ""))
 	image := strings.TrimSpace(c.String("image", ""))
-	if image != "" && !strings.HasPrefix(image, s3ChatPrefix) {
+	if image != "" && !strings.HasPrefix(image, a.chatPrefix) {
 		return httpapi.BadRequest("图片地址不合法")
 	}
 	imageW := max64(0, int64(c.Int("image_w", 0)))
 	imageH := max64(0, int64(c.Int("image_h", 0)))
 	video := strings.TrimSpace(c.String("video", ""))
-	if video != "" && !strings.HasPrefix(video, s3ChatPrefix) {
+	if video != "" && !strings.HasPrefix(video, a.chatPrefix) {
 		return httpapi.BadRequest("视频地址不合法")
 	}
 	if video != "" {

@@ -20,9 +20,11 @@ import (
 	pmhandler "github.com/fengling/share-server/internal/handler/pm"
 	"github.com/fengling/share-server/internal/handler/realtime"
 	socialhandler "github.com/fengling/share-server/internal/handler/social"
+	uploadhandler "github.com/fengling/share-server/internal/handler/upload"
 	"github.com/fengling/share-server/internal/httpapi"
 	"github.com/fengling/share-server/internal/mailer"
 	"github.com/fengling/share-server/internal/notify"
+	s3store "github.com/fengling/share-server/internal/s3"
 	"github.com/fengling/share-server/internal/store"
 )
 
@@ -58,10 +60,18 @@ func main() {
 	if wsNotify == nil {
 		logger.Warn("ws notify disabled: FENGLING_WS_NOTIFY_URL or FENGLING_WS_NOTIFY_TOKEN is empty")
 	}
-	socialhandler.Register(reg, st, wsNotify)
-	pmhandler.Register(reg, st, wsNotify)
+	socialhandler.Register(reg, st, wsNotify, cfg.S3PublicURL)
+	pmhandler.Register(reg, st, wsNotify, cfg.S3PublicURL)
 	lotteryhandler.Register(reg, st)
 	notificationhandler.Register(reg, st)
+	s3client := s3store.New(s3store.Config{
+		Endpoint: cfg.S3Endpoint, Bucket: cfg.S3Bucket, Region: cfg.S3Region,
+		AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey, PublicURL: cfg.S3PublicURL,
+	})
+	if miss := s3client.Config().Missing(); len(miss) > 0 {
+		logger.Warn("object storage not configured: uploads will answer 500", "missing", miss)
+	}
+	uploadhandler.Register(reg, st, s3client)
 
 	implemented, total := reg.Stats()
 	logger.Info("action registry", "implemented", implemented, "total", total,

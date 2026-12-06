@@ -31,6 +31,13 @@ type Config struct {
 	SMTPUser string
 	SMTPPass string
 	SMTPFrom string
+
+	S3Endpoint  string
+	S3Bucket    string
+	S3Region    string
+	S3AccessKey string
+	S3SecretKey string
+	S3PublicURL string
 }
 
 // Load reads the environment once at startup.
@@ -53,6 +60,12 @@ func Load() (*Config, error) {
 		SMTPUser:           os.Getenv("FENGLING_SMTP_USER"),
 		SMTPPass:           os.Getenv("FENGLING_SMTP_PASS"),
 		SMTPFrom:           os.Getenv("FENGLING_SMTP_FROM"),
+		S3Endpoint:         env("FENGLING_S3_ENDPOINT", os.Getenv("S3_ENDPOINT")),
+		S3Bucket:           env("FENGLING_S3_BUCKET", os.Getenv("S3_BUCKET")),
+		S3Region:           env("FENGLING_S3_REGION", os.Getenv("S3_REGION")),
+		S3AccessKey:        env("FENGLING_S3_ACCESS_KEY", os.Getenv("S3_ACCESS_KEY")),
+		S3SecretKey:        env("FENGLING_S3_SECRET_KEY", os.Getenv("S3_SECRET_KEY")),
+		S3PublicURL:        env("FENGLING_S3_PUBLIC_URL", os.Getenv("S3_PUBLIC_URL")),
 	}
 	switch c.Store {
 	case "memory":

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // Params reproduces param()'s precedence: JSON body > POST form > query.
@@ -22,6 +23,11 @@ func newParams(r *http.Request) *Params {
 		return p
 	}
 	if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
+		// Multipart bodies belong to the upload handlers: reading them here would
+		// consume/truncate the file stream. ParseMultipartForm reads them later.
+		if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/") {
+			return p
+		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 		if err == nil && len(raw) > 0 {
 			// api.php json_decodes php://input without looking at Content-Type,

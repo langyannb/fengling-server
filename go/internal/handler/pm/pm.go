@@ -13,16 +13,17 @@ import (
 	"github.com/fengling/share-server/internal/store"
 )
 
-const s3ChatPrefix = "https://fengling.cn-nb2.rains3.com/chat/"
+const defaultChatPrefix = "https://fengling.cn-nb2.rains3.com/chat/"
 
 type api struct {
-	store    store.Store
-	profile  store.ProfileStore
-	pm       store.PMStore
-	notifier *notify.Notifier
+	store      store.Store
+	profile    store.ProfileStore
+	pm         store.PMStore
+	notifier   *notify.Notifier
+	chatPrefix string
 }
 
-func Register(r *httpapi.Registry, st store.Store, notifier *notify.Notifier) {
+func Register(r *httpapi.Registry, st store.Store, notifier *notify.Notifier, chatPublicURL string) {
 	ps, ok := st.(store.ProfileStore)
 	if !ok {
 		panic("store does not implement store.ProfileStore")
@@ -31,7 +32,11 @@ func Register(r *httpapi.Registry, st store.Store, notifier *notify.Notifier) {
 	if !ok {
 		panic("store does not implement store.PMStore")
 	}
-	a := &api{store: st, profile: ps, pm: pms, notifier: notifier}
+	prefix := defaultChatPrefix
+	if strings.TrimSpace(chatPublicURL) != "" {
+		prefix = strings.TrimRight(chatPublicURL, "/") + "/chat/"
+	}
+	a := &api{store: st, profile: ps, pm: pms, notifier: notifier, chatPrefix: prefix}
 	r.Register("pm_conversations", a.conversations)
 	r.Register("pm_messages", a.messages)
 	r.Register("pm_send", a.send)
