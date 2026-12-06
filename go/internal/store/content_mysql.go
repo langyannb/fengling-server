@@ -32,11 +32,13 @@ func (m *MySQL) ListCategories(ctx context.Context) ([]Category, error) {
 	return out, rows.Err()
 }
 
+// release_date is DATE NULL; COALESCE keeps it a string so scanApp can target
+// *string. Scanning a NULL DATE into string fails on a real server.
 const appColumns = `a.id, a.category_id, COALESCE(a.name, ''), COALESCE(a.icon, ''),
 	COALESCE(a.version, ''), a.description, a.screenshots, COALESCE(a.contributor_qq, ''),
 	COALESCE(a.package_name, ''), COALESCE(a.download_count, 0), COALESCE(a.rating, 0),
 	COALESCE(a.sort_order, 0), COALESCE(a.is_active, 0), a.created_at, a.updated_at,
-	a.pack_id, COALESCE(a.is_top, 0), COALESCE(a.is_featured, 0), a.release_date, a.new_until,
+	a.pack_id, COALESCE(a.is_top, 0), COALESCE(a.is_featured, 0), COALESCE(a.release_date, ''), a.new_until,
 	(a.new_until IS NOT NULL AND a.new_until > NOW()), c.name, c.color`
 
 func scanApp(row rowScanner) (*App, error) {

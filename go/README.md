@@ -93,6 +93,17 @@ go test ./internal/store/ -count=1 -v
 `OpenMySQL` 会直接拒绝这种 DSN。要复现 MySQL 的严格分组模式，可在 DSN 追加
 `&sql_mode=%27ONLY_FULL_GROUP_BY%2CSTRICT_TRANS_TABLES%2CERROR_FOR_DIVISION_BY_ZERO%2CNO_ENGINE_SUBSTITUTION%27`。
 
+### Handler 端到端真库测试
+
+同一个 `FENGLING_TEST_DSN` 也门控 `internal/httpapi/*_live_test.go`：用真实 MySQL store
+构造 Registry，`httptest.NewServer` 起完整 HTTP 服务，对全部 135 个 action 发请求
+（成功路径、参数错误、无 token、普通用户访问 admin）。登录态由真实 `login` 产生，
+没有手造 token；上传类打到本地 S3 替身。未设置 DSN 时这些测试全部 skip。
+
+`store` 与 `httpapi` 两个包的 live 测试共享同一个库，它们用 MySQL 的
+`GET_LOCK('fengling_live_schema')` 串行化 schema 重置，因此 `go test ./...` 带 DSN
+直接并行跑也安全。
+
 
 ## 启动
 

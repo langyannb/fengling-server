@@ -37,7 +37,22 @@ func openLiveDB(t *testing.T) *MySQL {
 	if err != nil {
 		t.Fatalf("OpenMySQL: %v", err)
 	}
-	t.Cleanup(func() { _ = m.Close() })
+	// The HTTP live tests share this database. A server-side advisory lock keeps
+	// the two packages from resetting the schema under each other when
+	// `go test ./...` runs packages in parallel.
+	conn, err := m.db.Conn(context.Background())
+	if err != nil {
+		t.Fatalf("lock conn: %v", err)
+	}
+	var locked int
+	if err := conn.QueryRowContext(context.Background(), "SELECT GET_LOCK('fengling_live_schema', 120)").Scan(&locked); err != nil || locked != 1 {
+		t.Fatalf("GET_LOCK: %v (got %d)", err, locked)
+	}
+	t.Cleanup(func() {
+		_, _ = conn.ExecContext(context.Background(), "SELECT RELEASE_LOCK('fengling_live_schema')")
+		_ = conn.Close()
+		_ = m.Close()
+	})
 	return m
 }
 
