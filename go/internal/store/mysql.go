@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	mysqldrv "github.com/go-sql-driver/mysql"
 )
 
 // MySQL is the production Store. All datetime comparisons happen inside SQL
@@ -22,6 +22,16 @@ var _ Store = (*MySQL)(nil)
 
 // OpenMySQL opens the pool and verifies it can reach the server.
 func OpenMySQL(dsn string) (*MySQL, error) {
+	cfg, err := mysqldrv.ParseDSN(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("mysql dsn: %w", err)
+	}
+	// Every model scans DATETIME into string because the PHP contract returns
+	// "YYYY-MM-DD HH:MM:SS". parseTime=true turns those into RFC3339
+	// ("2026-01-02T03:04:05+08:00"), silently changing the API response.
+	if cfg.ParseTime {
+		return nil, errors.New("mysql dsn must not set parseTime=true: DATETIME is returned as \"YYYY-MM-DD HH:MM:SS\" strings")
+	}
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, err

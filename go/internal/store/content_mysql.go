@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 var _ ContentStore = (*MySQL)(nil)
@@ -284,7 +285,7 @@ func (m *MySQL) ClickLink(ctx context.Context, linkID int64, ip, userAgent, refe
 	}
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO clicks (link_id, ip, user_agent, referer) VALUES (?, ?, ?, ?)",
-		linkID, ip, truncateBytes(userAgent, 255), truncateBytes(referer, 255)); err != nil {
+		linkID, ip, truncateRunes(userAgent, 255), truncateRunes(referer, 255)); err != nil {
 		return nil, err
 	}
 	if l.AppID > 0 {
@@ -299,11 +300,14 @@ func (m *MySQL) ClickLink(ctx context.Context, linkID int64, ip, userAgent, refe
 	return &l, nil
 }
 
-func truncateBytes(s string, max int) string {
-	if len(s) <= max {
+// truncateRunes keeps at most max characters. clip_ua/clip_ref in PHP cut
+// bytes; doing that in a utf8mb4 column splits a multibyte character and MySQL
+// rejects the insert with Error 1366 under strict mode.
+func truncateRunes(s string, max int) string {
+	if utf8.RuneCountInString(s) <= max {
 		return s
 	}
-	return s[:max]
+	return string([]rune(s)[:max])
 }
 
 func (m *MySQL) GetSetting(ctx context.Context, key string) (string, bool, error) {

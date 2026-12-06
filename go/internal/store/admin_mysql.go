@@ -105,8 +105,20 @@ func (m *MySQL) DeleteGroup(ctx context.Context, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM social_messages WHERE group_id = ?", id); err != nil {
-		return err
+	// No foreign keys in the baseline, so delete every row that names the
+	// group. Leaving members/reads/mutes behind makes a re-created id inherit
+	// another group's membership and unread state.
+	for _, q := range []string{
+		"DELETE FROM social_messages WHERE group_id = ?",
+		"DELETE FROM social_group_members WHERE group_id = ?",
+		"DELETE FROM social_mutes WHERE group_id = ?",
+		"DELETE FROM social_reads WHERE group_id = ?",
+		"DELETE FROM social_user_mutes WHERE group_id = ?",
+		"DELETE FROM ws_client_msgs WHERE group_id = ?",
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM social_groups WHERE id = ?", id); err != nil {
 		return err

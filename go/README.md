@@ -65,7 +65,34 @@ go build ./...
 go test ./...
 ```
 
-本机实测（Go 1.27.4 linux/arm64）两个命令均通过，测试不连 MySQL。
+本机实测（Go 1.27.4 linux/arm64）两个命令均通过。默认不连 MySQL；设置了
+`FENGLING_TEST_DSN` 才会跑真库用例，未设置时 `store` 包里的 live 测试全部 skip。
+
+### 真库测试（本地 MariaDB/MySQL）
+
+```bash
+# 一次性：初始化数据目录并启动（端口 3307，避免和系统实例冲突）
+mkdir -p /tmp/opencode/mysql-data
+mariadb-install-db --user=root --datadir=/tmp/opencode/mysql-data \
+  --auth-root-authentication-method=normal --skip-test-db
+mariadbd --user=root --datadir=/tmp/opencode/mysql-data \
+  --socket=/tmp/opencode/mysql.sock --port=3307 --bind-address=127.0.0.1 &
+
+mariadb --socket=/tmp/opencode/mysql.sock -uroot -e "
+  CREATE DATABASE fengling_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  CREATE USER 'feng'@'127.0.0.1' IDENTIFIED BY 'feng';
+  GRANT ALL ON fengling_test.* TO 'feng'@'127.0.0.1';"
+
+# 测试会 DROP 该库里的所有表并重跑 0001_init.up.sql（库名必须以 _test 结尾）
+export FENGLING_TEST_DSN='feng:feng@tcp(127.0.0.1:3307)/fengling_test?charset=utf8mb4&loc=Local'
+go test ./internal/store/ -count=1 -v
+```
+
+`FENGLING_TEST_DSN` **不能带 `parseTime=true`**：所有模型都按 PHP 契约把 DATETIME
+读成 `YYYY-MM-DD HH:MM:SS` 字符串，`parseTime=true` 会变成 RFC3339 并改变接口输出；
+`OpenMySQL` 会直接拒绝这种 DSN。要复现 MySQL 的严格分组模式，可在 DSN 追加
+`&sql_mode=%27ONLY_FULL_GROUP_BY%2CSTRICT_TRANS_TABLES%2CERROR_FOR_DIVISION_BY_ZERO%2CNO_ENGINE_SUBSTITUTION%27`。
+
 
 ## 启动
 
@@ -364,9 +391,37 @@ Cookie。`uc_cookie_set` 即使 `verified=false` 也保存 Cookie，这是 PHP �
 - `migrate.SchemaMigrationsDDL` 是版本表 DDL
   （`version/dirty/applied_at`，golang-migrate 风格）。
 
-**未在本机对 MySQL 执行过**（没有 mysql 客户端）。执行前请在临时库验证。
+**本机已在 MariaDB 10.11.14 上执行过**：`0001_init.up.sql` 建出 28 张表，
+`migrate.Statements` 的 29 条语句全部成功（28 CREATE + 1 INSERT）。live 测试每次
+重置测试库并重跑该 baseline，因此 baseline 的语法和表结构持续受测。
+
 baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是一条 bcrypt 哈希，
 不应随每个新库复制；首个管理员请用受控 SQL 或后台流程创建。
+
+### baseline 与 `schema.sql` 的差异
+
+`schema.sql` 是旧 PHP 安装脚本，baseline 是它的最终态（已并入 `tools/install_*.php`）。
+在 MariaDB 10.11 上分别导入后对比 `information_schema`，差异如下：
+
+- **baseline 多 15 张表**：`email_codes`、`captcha_codes`、`notifications`、
+  `social_groups`、`social_messages`、`social_group_members`、`social_mutes`、
+  `social_reads`、`social_user_mutes`、`social_pms`、`social_pm_messages`、
+  `social_pm_reads`、`lottery_prizes`、`lottery_codes`、`lottery_draws`。
+- **`users` 多 9 列**：`email`、`email_verified`、`avatar`、`bio`、`tags`、
+  `lottery_quota`、`lottery_reset_at`、`lottery_day_reset_at`、`last_login_at`。
+  另外 `role` 在 `schema.sql` 是 `NULL DEFAULT 'admin'`，baseline 是
+  `NOT NULL DEFAULT 'user'`（新用户不再默认管理员）。
+- **`apps` 多 8 列**：`screenshots`、`contributor_qq`、`pack_id`、`is_top`、
+  `is_featured`、`release_date`、`is_new`、`new_until`。
+- **索引**：除上述新表/新列带来的索引外，唯一差异是 `users.username`：
+  `schema.sql` 用列级 `UNIQUE`（索引名 `username`），baseline 用 `uk_username`，语义相同。
+- **种子数据**：baseline 不含 `zjyzjy` 默认管理员；多出 3 条 settings：
+  `user_tag_presets`、`video_config`、`lottery_config`。两边都有 `latest_version`。
+- **数据修正语句**：`schema.sql` 末尾有两条 `UPDATE apps`（回填 `release_date`、
+  把近 3 天发布的标成新）。baseline 不包含，因为空库没有历史数据可修。
+
+其余同名表（`categories`、`pan_links`、`clicks`、`settings`、`banners`、`crash_reports`、
+`harm_reports`、`sessions`、`ws_client_msgs`、`contributors`、`player_cache`）的列定义一致。
 
 ## 与 PHP 的刻意偏离（切流量依据）
 
@@ -425,7 +480,7 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 - `admin_lottery_activity_reset` 与 `admin_lottery_quota_reset_all` 增加契约没有的
   `confirm=1` 守卫；缺参返回 400 且不改数据。
 - `lottery_draw` 额外锁 `settings.lottery_config` 行来串行化全站每日上限，比 PHP 的先查后写更严格；
-  吞吐略低，但不会超发。MySQL 分支未连真实库验证。
+  吞吐略低，但不会超发。已在 MariaDB 10.11 上用 20 并发抢 5 个码验证：恰好 5 次成功，码不重复。
 
 ### 社交 / 私聊
 
@@ -458,8 +513,9 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 ## 仍未覆盖 / 未验证
 
 - **SSE 已移除**：`stream` 返回 410 + WS 地址，不再实现 `sse_run()`。
-- MySQL 新 SQL 只编译、未连真实库执行；对象存储只用 fake S3 测试，未连真实 S3/R2
-  （SigV4 由 AWS 官方向量保证）。
+- 真库验证只跑了 MariaDB 10.11（本机），未跑 MySQL 8；SQL 未使用两者语法不同的特性，
+  但 MySQL 8 的默认 `sql_mode`/排序规则仍建议在目标机再跑一次 live 测试。
+- 对象存储只用 fake S3 测试，未连真实 S3/R2（SigV4 由 AWS 官方向量保证）。
 - SMTP 的 465 隐式 TLS 分支未经真实服务器联调。
 - `uc_import` 的 APK 图标在资源名混淆/自适应图标包上会缺失（已通过 `errors` 明示）。
 - 内存 store 仅用于测试/联调。
