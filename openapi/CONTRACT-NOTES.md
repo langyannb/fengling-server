@@ -284,6 +284,26 @@ Path 写法：`/api.php/<action>` 只是逻辑标识，真实请求是 `/api.php
 35. **`social_messages` 的 `time_text` 只有 HH:MM**，跨天列表不能用它排序/分组。
 36. **`contributors` 公开接口不含 QQ 号**；`avatar` 是 q1.qlogo.cn 拼接地址。
 37. **`categories` 删除不级联 apps**：被删分类下的软件 `category_id` 变孤儿，`category_name` 为 null。
+38. **`admin_group_save` 更新是“半覆盖式”**：只有 `name`/`notice` 有“未提交沿用原值”，
+    `all_muted` 只有显式提交才写；`icon`/`description`/`sort_order`/`is_active` 未提交时
+    会用默认值（空串/0/1）覆盖。只改排序时务必把现有 icon/description 一起回传。
+39. **`admin_user_save` 更新时空字符串=沿用旧值**：`username`/`nickname`/`email`/`bio`
+    传 `""` 不会清空，而是保留原值（api.php:426-429）；`user_update` 才是“传空就清空”。
+40. **`admin_user_save` 新建用户 `email_verified=0`**，而公开 `register` 是 1
+    （注册必须邮箱验证码）。
+41. **卡密 `code` 全表唯一**（`lottery_codes` 的 `uk_code`）：不同奖项也不能用同一个卡密；
+    导入时跨奖项重复会计入 `duplicate`。
+42. **`admin_lottery_codes_delete` 的 `status` 只认 `all`**：除 `all` 外任何值（包括 `used`）
+    都走“删除未使用卡密”分支（api.php:2104-2118），不是“删除已使用”。
+43. **`admin_lottery_codes` 的 `status` 只认 `unused`/`used`**：其它值等于不过滤，返回全部。
+44. **`updated`/`users` 是 PDO `rowCount()`**：默认统计“实际变化行”，值本来就相同的用户
+    不计入，所以 `admin_lottery_quota_all` / `_reset_all` / `_activity_reset` 的数字可能小于
+    实际用户数。
+45. **`version` 没有配置行时默认 `version="1.0.0"`、`update_mode="internal"`**，其余空串/null。
+46. **`admin_lottery_config_set` 的 `windows_enabled=0` 不会清空 `windows`**，只是让时段失效；
+    再次启用会恢复原时段。
+47. **SSE 游标是全局消息 id**（`MAX(id)` 来自整张 `social_messages`/`social_pm_messages`），
+    不是群内序号或会话内序号；重连时必须回传最后收到的事件 id。
 
 ## 7. 现存安全问题（只列出，未修改）
 
