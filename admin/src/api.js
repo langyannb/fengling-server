@@ -17,9 +17,32 @@ export const auth = {
  *  - 后台与 api.php 同目录  -> api.php
  * 也可用构建变量 VITE_API_BASE 强制指定
  */
-export const API_BASE =
+const PHP_BASE =
   import.meta.env.VITE_API_BASE ||
   (location.pathname.includes('/admin/') ? '../api.php' : 'api.php')
+
+/** Go 后端入口; 不配置则所有 action 都留在 PHP, 行为与改造前完全一致 */
+const GO_BASE = import.meta.env.VITE_GO_API_BASE || ''
+
+/**
+ * 逐个 action 灰度到 Go: 逗号分隔的 action 名, 例如
+ *   VITE_GO_ACTIONS="login,user_me,apps"
+ * 默认空表 => 全走 PHP。
+ */
+const GO_ACTIONS = new Set(
+  String(import.meta.env.VITE_GO_ACTIONS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+)
+
+/** 该 action 走哪个 base; GO 未配置或 action 不在表里 => PHP */
+export function baseFor(action) {
+  return GO_BASE && GO_ACTIONS.has(action) ? GO_BASE : PHP_BASE
+}
+
+/** 兼容旧导出: 默认(全 PHP)入口 */
+export const API_BASE = PHP_BASE
 
 function onUnauthorized() {
   auth.token = ''
@@ -30,7 +53,7 @@ function onUnauthorized() {
 
 /** 统一请求: 返回 { code, msg, data } —— 与原后台 api() 行为一致 */
 export async function api(action, params = {}, method = 'GET') {
-  let url = `${API_BASE}?action=${encodeURIComponent(action)}`
+  let url = `${baseFor(action)}?action=${encodeURIComponent(action)}`
   const opt = { method, headers: { Authorization: 'Bearer ' + auth.token } }
   if (method === 'POST') {
     opt.headers['Content-Type'] = 'application/json'
@@ -72,7 +95,7 @@ export async function apiForm(action, fields = {}) {
   })
   let res
   try {
-    res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}`, {
+    res = await fetch(`${baseFor(action)}?action=${encodeURIComponent(action)}`, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + auth.token },
       body: fd,
@@ -96,7 +119,7 @@ export async function uploadFile(action, file, onProgress) {
     const fd = new FormData()
     fd.append('file', file)
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_BASE}?action=${action}`)
+    xhr.open('POST', `${baseFor(action)}?action=${encodeURIComponent(action)}`)
     xhr.setRequestHeader('Authorization', 'Bearer ' + auth.token)
     if (onProgress) xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round(e.loaded * 100 / e.total))
     xhr.onload = () => {

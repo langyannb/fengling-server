@@ -370,7 +370,8 @@ function clearAll() {
     hideCancel: false,
     okButtonProps: { status: 'danger' },
     onOk: async () => {
-      const r = await api('admin_notification_delete', { id: 0 }, 'POST')
+      // all=1 是 Go 后端的显式清空语义 (PHP 用 id=0); 必须显式传, 避免误删
+      const r = await api('admin_notification_delete', { all: 1 }, 'POST')
       if (r.code !== 0) {
         if (r.code !== 401) Message.error('清空失败: ' + (r.msg || '未知错误'))
         return false
