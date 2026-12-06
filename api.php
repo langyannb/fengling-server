@@ -38,15 +38,52 @@ $action = $_GET['action'] ?? '';
 
 
 // ============ 雨云对象存储 (S3 兼容) ============
-define('S3_ENDPOINT', 'https://cn-nb1.rains3.com');
-define('S3_BUCKET', 'fenglin');
-define('S3_REGION', 'cn-nb1');
-define('S3_ACCESS_KEY', 'qLvix4DJFzd4DS1n');
-define('S3_SECRET_KEY', 'ENhWei361GTC752TsoayUlhcb7svyn');
-// 图形验证码使用的 TrueType 字体 (找不到时自动退回内置字体)
-if (!defined('CAPTCHA_FONT')) define('CAPTCHA_FONT', '/usr/share/fonts/truetype/lato/Lato-Bold.ttf');
+// 真实配置只放 config.php (已 gitignore), 仓库内不保存任何密钥。
+// 缺失时兜底为空串而不是 fatal: 启动记一条 error_log, 上传接口由 s3_require_config() 明确报错。
+if (!defined('S3_ENDPOINT'))   define('S3_ENDPOINT', '');
+if (!defined('S3_BUCKET'))     define('S3_BUCKET', '');
+if (!defined('S3_REGION'))     define('S3_REGION', '');
+if (!defined('S3_ACCESS_KEY')) define('S3_ACCESS_KEY', '');
+if (!defined('S3_SECRET_KEY')) define('S3_SECRET_KEY', '');
+if (!defined('S3_PUBLIC_URL')) define('S3_PUBLIC_URL', ''); // 公共读地址
 
-define('S3_PUBLIC_URL', 'https://fenglin.cn-nb1.rains3.com'); // 公共读地址
+/** S3 配置缺失项 (空数组 = 配置完整) */
+function s3_missing_config(): array {
+    $miss = [];
+    foreach (['S3_ENDPOINT', 'S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_PUBLIC_URL'] as $k) {
+        if (trim((string)constant($k)) === '') $miss[] = $k;
+    }
+    return $miss;
+}
+
+/** 上传入口的配置守卫: 缺配置时明确报错, 不让上传静默失败或写坏数据 */
+function s3_require_config(): void {
+    $miss = s3_missing_config();
+    if ($miss) json_error('对象存储未配置 (' . implode(', ', $miss) . '), 请联系管理员补齐 config.php', 500);
+}
+
+$__s3miss = s3_missing_config();
+if ($__s3miss) error_log('[s3] 配置缺失: ' . implode(', ', $__s3miss) . ' (请在 config.php 补齐)');
+unset($__s3miss);
+
+// 图形验证码字体: 不同发行版字体路径不同, 逐个探测; 全都没有时退回 GD 内置字体
+if (!defined('CAPTCHA_FONT')) {
+    $__font = '';
+    foreach ([
+        '/usr/share/fonts/truetype/lato/Lato-Bold.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
+        '/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
+    ] as $__cand) {
+        if (is_file($__cand)) { $__font = $__cand; break; }
+    }
+    define('CAPTCHA_FONT', $__font);
+    unset($__cand);
+}
+unset($__font);
 
 /** HMAC-SHA256 辅助 */
 function s3_hmac(string $key, string $msg): string {
@@ -177,6 +214,11 @@ function compress_image(string $data, string $ext, int $maxWidth = 1600, int $qu
     $out = ob_get_clean();
     @imagedestroy($img);
     return $out ?: $data;
+}
+
+// 上传类接口先确认 S3 配置齐全: 缺失时返回明确错误, 而不是把坏数据写进去
+if (in_array($action, ['user_avatar', 'social_image_upload', 'social_video_upload', 'upload', 'upload_apk', 'uc_import'], true)) {
+    s3_require_config();
 }
 
 try {
@@ -1775,6 +1817,7 @@ try {
             $icon = trim((string)param('icon', ''));
             // 群组头像上传: 表单带 icon_file 文件时优先, 压缩到 256 宽后传对象存储
             if (isset($_FILES['icon_file']) && is_array($_FILES['icon_file']) && (int)($_FILES['icon_file']['error'] ?? 4) === 0) {
+                s3_require_config();
                 $rawIcon = @file_get_contents((string)($_FILES['icon_file']['tmp_name'] ?? ''));
                 if ($rawIcon === false || $rawIcon === '') json_error('头像文件读取失败, 请重试');
                 $infoIcon = @getimagesizefromstring($rawIcon);
