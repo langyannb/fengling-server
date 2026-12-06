@@ -116,7 +116,7 @@ func ptrStr(v string) *string { return &v }
 func TestContentRegistry(t *testing.T) {
 	_, _, reg := setup(t)
 	impl, total := reg.Stats()
-	if total != 135 {
+	if total != 136 {
 		t.Fatalf("total %d", total)
 	}
 	if impl != 18 {

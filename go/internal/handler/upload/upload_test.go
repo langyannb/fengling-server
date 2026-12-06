@@ -218,8 +218,8 @@ func TestUploadRegistry(t *testing.T) {
 	reg := httpapi.NewRegistry()
 	uploadhandler.Register(reg, st, s3.New(s3.Config{}))
 	impl, total := reg.Stats()
-	if total != 135 || impl != 5 {
-		t.Fatalf("impl/total = %d/%d, want 5/135", impl, total)
+	if total != 136 || impl != 5 {
+		t.Fatalf("impl/total = %d/%d, want 5/136", impl, total)
 	}
 }
 

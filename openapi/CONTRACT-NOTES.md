@@ -1,18 +1,18 @@
 # 风铃分享库 PHP API 契约备注（B1 冻结）
 
-> 依据：`fengling-server/api.php`（5,133 行，135 个 case）、`schema.sql`（227 行）、
+> 依据：`fengling-server/api.php`（136 个 case）、`schema.sql`（227 行）、
 > `tools/install_*.php`（增量列/表）、`uc.php`、`apk.php`、`captcha.php`。
 > 本文只写从代码能确认的事实；无法确认的字段在 §5 标“未确定”。
-> 没有改动任何 PHP 代码。
+> `reset_password` 是后来补上的 action（原链路断裂，见 §6.1），契约与 PHP/Go 实现同步。
 
-## 0. 文件树与 action 覆盖（135/135）
+## 0. 文件树与 action 覆盖（136/136）
 
 ```
 fengling-server/openapi/
-├── openapi.yaml                          # 汇总（135 个 path $ref + 67 个 schema $ref）
+├── openapi.yaml                          # 汇总（136 个 path $ref + 67 个 schema $ref）
 ├── CONTRACT-NOTES.md                     # 本文件
 ├── paths/
-│   ├── auth.yaml                         # 13
+│   ├── auth.yaml                         # 14
 │   ├── player.yaml                       #  8
 │   ├── profile-pm.yaml                   #  6
 │   ├── community.yaml                    # 19
@@ -33,7 +33,7 @@ fengling-server/openapi/
         └── misc.yaml                     # 玩家/崩溃/和谐反馈/视频/UC
 ```
 
-合计 135，与 `api.php` 的 `case` 一一对应（脚本比对：0 缺失、0 多余、operationId 全部唯一）。
+合计 136，与 `api.php` 的 `case` 一一对应（脚本比对：0 缺失、0 多余、operationId 全部唯一）。
 其中非内联实现按入口计入：`stream`→`sse_run()`、`captcha`→`captcha_generate()`、
 `uc_*`→`UcDrive`、`player_*`→`api.php:4279-4364`。
 
@@ -230,8 +230,10 @@ Path 写法：`/api.php/<action>` 只是逻辑标识，真实请求是 `/api.php
 
 ## 6. 客户端实现坑（读代码时发现）
 
-1. **找回密码走不通**：只有 `send_code?purpose=reset` 发送验证码，135 个 action 里没有消费
-   reset 验证码的接口（没有 reset_password）。M1 不应实现完整找回密码流程。
+1. **找回密码链路已补齐**：`send_code?purpose=reset` 发出的验证码由 `reset_password` 消费
+   （`email` + `code` + `new_password`）。验证码标记已用、改密码、清空 `users.token`、删除该用户
+   全部 sessions 在同一事务里完成，失败回滚后验证码仍可重试；成功后所有设备都需重新登录。
+   同一邮箱 10 分钟内验证码错误累计 5 次后锁定，需重新获取验证码。
 2. **图形验证码一次性且“输错也作废”**：`captcha_check()` 在比较 code **之前**就把 `used=1`。
    用户填错一次必须重新取图。
 3. **`logout` 必须把 token 放 body/query**；Authorization 头对它无效（见 §1.7）。

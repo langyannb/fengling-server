@@ -5,9 +5,9 @@
 
 ## 状态
 
-- **135 / 135 个 action 已实现**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- 启动日志打印 `"implemented":135,"total":135`；不再有任何 501 桩。
-- 覆盖：认证/账号 10 个（B2/B4），内容 18 个（B3/B13），群聊 15 个（B5），私聊 5 个（B6），
+- **136 / 136 个 action 已实现**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
+- 启动日志打印 `"implemented":136,"total":136`；不再有任何 501 桩。
+- 覆盖：认证/账号 12 个（B2/B4 + reset_password），内容 18 个（B3/B13），群聊 15 个（B5），私聊 5 个（B6），
   抽奖/通知 6 个（B7），上传 5 个（B8），后台群/消息/私聊/标签 19 个（B9），后台抽奖 15 个（B10），
   基础写操作 18 个（B11），播放器 8 个 + UC 7 个（B12），后台用户/视频/审核 11 个（B13）。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
@@ -20,7 +20,7 @@ go/
 ├── cmd/server/main.go            启动、slog、store 选择、优雅退出
 ├── internal/config/              纯环境变量配置
 ├── internal/httpapi/
-│   ├── actions.go                135 个 ActionSpec（从 OpenAPI 生成）
+│   ├── actions.go                136 个 ActionSpec（从 OpenAPI 生成）
 │   ├── registry.go               注册表 + 501 桩
 │   ├── server.go                 统一入口、鉴权、请求 ID、panic、限流、CORS
 │   ├── envelope.go               {code,msg,data} / {code,msg}
@@ -29,7 +29,7 @@ go/
 │   └── errors.go                 code 1 落 HTTP 400 的规则
 ├── internal/auth/                token、bcrypt、校验规则、图形验证码
 ├── internal/store/               Store + ContentStore + ProfileStore 接口、MySQL/内存实现
-├── internal/handler/auth/        6 个认证 action
+├── internal/handler/auth/        7 个认证 action
 ├── internal/handler/content/     14 个公开只读内容 action（B3）
 ├── internal/handler/account/     5 个账号资料 action（B4）
 ├── internal/handler/social/      15 个群聊 action（B5，上传除外）
@@ -96,7 +96,7 @@ go test ./internal/store/ -count=1 -v
 ### Handler 端到端真库测试
 
 同一个 `FENGLING_TEST_DSN` 也门控 `internal/httpapi/*_live_test.go`：用真实 MySQL store
-构造 Registry，`httptest.NewServer` 起完整 HTTP 服务，对全部 135 个 action 发请求
+构造 Registry，`httptest.NewServer` 起完整 HTTP 服务，对全部 136 个 action 发请求
 （成功路径、参数错误、无 token、普通用户访问 admin）。登录态由真实 `login` 产生，
 没有手造 token；上传类打到本地 S3 替身。未设置 DSN 时这些测试全部 skip。
 
@@ -156,7 +156,7 @@ curl -s 'http://127.0.0.1:8080/healthz'
 
 ```nginx
 location = /api.php {
-    if ($arg_action ~ ^(login|register|send_code|user_me|logout|captcha|stream)$) {
+    if ($arg_action ~ ^(login|register|reset_password|send_code|user_me|logout|captcha|stream)$) {
         rewrite ^ /__go_api last;
     }
 
@@ -187,7 +187,7 @@ location = /__go_api {
 - `code` 不在 400–599 时 HTTP 固定 400（所以参数错误是 `HTTP 400 + code 1`）；
   401/403/404/429/500/501/410 的 HTTP 与 code 相同。
 - 未知 action：`HTTP 404 + code 404 + msg 未知操作: <action>`。
-- 未实现的 action 会返回 `HTTP 501 + code 501`；当前 135 个 action 已全部实现，该分支只剩注册表兜底。
+- 未实现的 action 会返回 `HTTP 501 + code 501`；当前 136 个 action 已全部实现，该分支只剩注册表兜底。
 - 鉴权：优先 `Authorization: Bearer <token>`，并兼容 query/body 的 `token`（同
   `current_user()`）；普通登录接口缺 token 返回 401 `登录已失效`，admin 接口完全没带
   token 返回 401 `未登录`，非管理员 403 `没有权限, 仅管理员可操作`。
@@ -195,6 +195,10 @@ location = /__go_api {
 - token 是 32 字节随机数的 64 位小写 hex；密码用 bcrypt（cost 12，兼容 PHP 已存哈希）。
 - `login` 支持用户名或邮箱；`register` 校验顺序与文案照 PHP。
 - `send_code`：图形验证码一次性、先消费再比较；60 秒/邮箱/日 10 条/IP 小时 20 条限流。
+- `reset_password`：消费 `purpose=reset` 验证码；**同一事务**内标记验证码已用、改密码、
+  清空 `users.token`、删除该用户全部 `sessions`（所有设备登出）。任一步失败整体回滚，
+  验证码保持可用，可直接用同一验证码重试。同一邮箱 10 分钟内验证码错误累计 5 次后锁定，
+  需重新获取验证码。
 - 时间以数据库/本地 `Asia/Shanghai` 视角返回 `YYYY-MM-DD HH:MM:SS` 字符串。
 
 ## 内容域（B3）
@@ -451,6 +455,9 @@ baseline 故意没有包含 `schema.sql` 里的默认管理员 INSERT：那是�
 
 ### 认证 / 账号
 
+- 新增 `reset_password`：PHP 原本只有 `send_code?purpose=reset` 发送验证码、没有任何 action
+  消费它（找回密码链路断裂）。Go 与 PHP 现在都实现了这个 action；两侧都把“标记验证码已用 +
+  改密码 + 清 `users.token` + 删 sessions”放进同一事务，失败回滚后验证码仍可重试。
 - `send_code` 的 SMTP 失败文案与 PHP 一致，但 465 隐式 TLS 分支未经真实 SMTP 联调。
 - `admin_user_save` 新建用户时 `username` 必须非空且合法（PHP 只在非空时校验，空用户名能入库）。
 - `admin_user_delete` 在事务里删 `sessions` + `users`（PHP 两条独立语句，可能只删一半）。

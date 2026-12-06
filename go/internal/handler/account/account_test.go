@@ -144,8 +144,8 @@ func TestAccountRegistry(t *testing.T) {
 	st := store.NewMemory()
 	accounthandler.Register(reg, st, &fakeSender{})
 	impl, total := reg.Stats()
-	if total != 135 || impl != 5 {
-		t.Fatalf("impl/total = %d/%d, want 5/135", impl, total)
+	if total != 136 || impl != 5 {
+		t.Fatalf("impl/total = %d/%d, want 5/136", impl, total)
 	}
 	for _, name := range []string{"user_update", "user_password", "user_profile", "email_verify_send", "email_verify"} {
 		if a := reg.Get(name); a == nil || !a.Implemented {

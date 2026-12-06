@@ -216,6 +216,37 @@ func (m *Memory) UpdateUserToken(_ context.Context, id int64, token string) erro
 	return nil
 }
 
+func (m *Memory) ResetUserPassword(_ context.Context, userID int64, passwordHash string, codeID int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	var code *EmailCode
+	for i := range m.emails {
+		if m.emails[i].ID == codeID {
+			code = &m.emails[i]
+			break
+		}
+	}
+	// Same guard as the conditional UPDATE in MySQL: nothing is consumed unless
+	// the code is still unused and unexpired.
+	if code == nil || code.Used != 0 || !code.ExpiresAt.After(time.Now()) {
+		return ErrNotFound
+	}
+	code.Used = 1
+	u.PasswordHash = passwordHash
+	// Sessions and the users.token fallback share this map; both are keyed by
+	// token, so dropping every entry that points at the user covers both.
+	for k, v := range m.sessions {
+		if v == userID {
+			delete(m.sessions, k)
+		}
+	}
+	return nil
+}
+
 func (m *Memory) CreateSession(_ context.Context, userID int64, token string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -300,6 +331,18 @@ func (m *Memory) CountEmailCodesSince(_ context.Context, email, purpose string, 
 	for _, c := range m.emails {
 		if c.Email == email && c.Purpose == purpose && c.CreatedAt.After(since) {
 			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *Memory) CountEmailCodeTriesSince(_ context.Context, email, purpose string, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, c := range m.emails {
+		if c.Email == email && c.Purpose == purpose && c.CreatedAt.After(since) {
+			n += c.Tries
 		}
 	}
 	return n, nil

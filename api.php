@@ -325,6 +325,52 @@ try {
             notify_push($uid, '欢迎加入风铃分享库', "你好, " . $nickname . "!\n账号已创建成功, 邮箱已验证。\n可到「我的 - 社交」参与群组聊天, 有问题欢迎在群里反馈。", 'system');
             json_out(['token' => $token, 'user' => user_public($newUser)]);
 
+        // ============ 找回密码 ============
+        // 消费 send_code?purpose=reset 发出的验证码: 校验通过即改密, 并登出该用户全部设备
+        case 'reset_password':
+            $email = trim((string)param('email', ''));
+            $code  = trim((string)param('code', ''));
+            $new   = (string)param('new_password', '');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
+            if (strlen($new) < 6) json_error('密码至少 6 位');
+            $st = db()->prepare('SELECT id FROM users WHERE email = ?');
+            $st->execute([$email]);
+            $uid = (int)$st->fetchColumn();
+            // 与 send_code 的 reset 分支一致: 明确提示未注册
+            if ($uid <= 0) json_error('该邮箱尚未注册');
+            // 防 6 位码爆破: 同一邮箱 10 分钟内验证码错误累计 5 次即锁定, 需重新获取验证码
+            $st = db()->prepare("SELECT COALESCE(SUM(tries), 0) FROM email_codes WHERE email = ? AND purpose = 'reset' AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)");
+            $st->execute([$email]);
+            if ((int)$st->fetchColumn() >= 5) json_error('验证码错误次数过多, 请重新获取');
+            $st = db()->prepare("SELECT id, code FROM email_codes WHERE email = ? AND purpose = 'reset' AND used = 0 AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
+            $st->execute([$email]);
+            $row = $st->fetch();
+            if (!$row) json_error('验证码错误或已过期');
+            if (!hash_equals((string)$row['code'], $code)) {
+                db()->prepare('UPDATE email_codes SET tries = tries + 1 WHERE id = ?')->execute([$row['id']]);
+                json_error('验证码错误或已过期');
+            }
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                // 条件更新 + 行数校验: 并发请求已消费或刚好过期时整体回滚, 码保持可用
+                $burn = $pdo->prepare('UPDATE email_codes SET used = 1 WHERE id = ? AND used = 0 AND expires_at > NOW()');
+                $burn->execute([$row['id']]);
+                if ($burn->rowCount() !== 1) {
+                    $pdo->rollBack();
+                    json_error('验证码错误或已过期');
+                }
+                // token 置空: 旧 token 走 users.token 兜底也必须失效
+                $pdo->prepare('UPDATE users SET password = ?, token = NULL WHERE id = ?')
+                    ->execute([password_hash($new, PASSWORD_DEFAULT), $uid]);
+                $pdo->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$uid]);
+                $pdo->commit();
+            } catch (Exception $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
+            json_out(null);
+
         // ============ 我的账号 (需登录) ============
         case 'user_me':
             json_out(user_public(current_user_or_401()));

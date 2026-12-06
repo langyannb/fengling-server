@@ -112,6 +112,46 @@ func (m *MySQL) UpdateUserToken(ctx context.Context, id int64, token string) err
 	return err
 }
 
+// ResetUserPassword consumes the reset code and replaces every credential in
+// one transaction. If any step fails the code stays unused, so the user can
+// retry with the same email code.
+func (m *MySQL) ResetUserPassword(ctx context.Context, userID int64, passwordHash string, codeID int64) error {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Lock order: email_codes row, then sessions, then users. DeleteUser uses
+	// the same sessions-before-users order, so a concurrent admin delete cannot
+	// deadlock against a reset. The conditional update also rejects a code a
+	// racing request already consumed or one that expired since the pre-check.
+	res, err := tx.ExecContext(ctx,
+		"UPDATE email_codes SET used = 1 WHERE id = ? AND used = 0 AND expires_at > NOW()", codeID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", userID); err != nil {
+		return err
+	}
+	var one int
+	if err := tx.QueryRowContext(ctx, "SELECT 1 FROM users WHERE id = ? FOR UPDATE", userID).Scan(&one); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE users SET password = ?, token = NULL WHERE id = ?", passwordHash, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (m *MySQL) CreateSession(ctx context.Context, userID int64, token string) error {
 	_, err := m.db.ExecContext(ctx, "INSERT INTO sessions (user_id, token) VALUES (?, ?)", userID, token)
 	return err
@@ -166,6 +206,15 @@ func (m *MySQL) LastEmailCodeAt(ctx context.Context, email, purpose string) (tim
 
 func (m *MySQL) CountEmailCodesSince(ctx context.Context, email, purpose string, since time.Time) (int, error) {
 	const q = "SELECT COUNT(*) FROM email_codes WHERE email = ? AND purpose = ? AND UNIX_TIMESTAMP(created_at) > ?"
+	var n int
+	err := m.db.QueryRowContext(ctx, q, email, purpose, since.Unix()).Scan(&n)
+	return n, err
+}
+
+// CountEmailCodeTriesSince sums the wrong-attempt counters of the codes issued
+// to an email in a purpose inside the window.
+func (m *MySQL) CountEmailCodeTriesSince(ctx context.Context, email, purpose string, since time.Time) (int, error) {
+	const q = "SELECT COALESCE(SUM(tries), 0) FROM email_codes WHERE email = ? AND purpose = ? AND UNIX_TIMESTAMP(created_at) > ?"
 	var n int
 	err := m.db.QueryRowContext(ctx, q, email, purpose, since.Unix()).Scan(&n)
 	return n, err

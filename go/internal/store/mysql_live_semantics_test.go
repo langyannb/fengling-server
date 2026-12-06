@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -563,6 +564,50 @@ func TestMySQLFixtureSemantics(t *testing.T) {
 			t.Fatalf("created_at = %q, not the contract format: %v", last[1].CreatedAt, err)
 		}
 	})
+}
+
+// TestMySQLResetPasswordConsumesCodeAtomically proves the code burn and the
+// password/session change are one transaction: a failure after the code was
+// tentatively consumed rolls back and the same code still works on retry.
+func TestMySQLResetPasswordConsumesCodeAtomically(t *testing.T) {
+	m := openLiveDB(t)
+	db := m.db
+	resetLiveSchema(t, db)
+	seedFixtures(t, db)
+	ctx := context.Background()
+
+	mustExec(t, db, `INSERT INTO email_codes (id,email,code,purpose,ip,expires_at) VALUES
+	  (1,'alice@example.com','123456','reset','1.2.3.4',DATE_ADD(NOW(), INTERVAL 5 MINUTE))`)
+
+	// Unknown user: the transaction fails after the code update, so the rollback
+	// must leave both the code and the sessions untouched.
+	if err := m.ResetUserPassword(ctx, 9999, "hash", 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown user reset = %v, want ErrNotFound", err)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM email_codes WHERE id=1 AND used=0"); n != 1 {
+		t.Fatalf("code consumed by a failed reset: used rows = %d", n)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM sessions WHERE user_id=2"); n != 1 {
+		t.Fatalf("sessions touched by a failed reset: %d", n)
+	}
+
+	// Retrying with the same code and a real user commits everything.
+	if err := m.ResetUserPassword(ctx, 2, "new-hash", 1); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM email_codes WHERE id=1 AND used=1"); n != 1 {
+		t.Fatalf("code not consumed: %d", n)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM sessions WHERE user_id=2"); n != 0 {
+		t.Fatalf("sessions after reset = %d, want 0", n)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM users WHERE id=2 AND password='new-hash' AND token IS NULL"); n != 1 {
+		t.Fatalf("password/token not updated: %d", n)
+	}
+	// A second request with the same code is refused (already used).
+	if err := m.ResetUserPassword(ctx, 2, "other", 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reused code = %v, want ErrNotFound", err)
+	}
 }
 
 func messageIDs(rows []Message) []int64 {

@@ -3,7 +3,7 @@ info:
   title: 风铃分享库 PHP API
   version: '1.0.0'
   description: |
-    现有 PHP 后端（fengling-server/api.php，135 个 action）的接口契约，供 Go 后端重写与 Flutter 客户端 M1 使用。
+    现有 PHP 后端（fengling-server/api.php，136 个 action）的接口契约，供 Go 后端重写与 Flutter 客户端 M1 使用。
 
     **Path 与真实 URL 的映射**：本文件里每个 path 形如 `/api.php/<action>`，只是逻辑标识；
     真实请求是 `<server>/api.php?action=<action>`（action 即 path 最后一段）。
@@ -54,6 +54,8 @@ paths:
     $ref: 'paths/auth.yaml#/paths/~1api.php~1send_code'
   /api.php/register:
     $ref: 'paths/auth.yaml#/paths/~1api.php~1register'
+  /api.php/reset_password:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1reset_password'
   /api.php/user_me:
     $ref: 'paths/auth.yaml#/paths/~1api.php~1user_me'
   /api.php/user_update:

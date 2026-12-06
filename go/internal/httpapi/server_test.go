@@ -96,13 +96,13 @@ func TestRegistryCoversContract(t *testing.T) {
 	authhandler.Register(reg, nil)
 	realtime.Register(reg, "ws://test/ws")
 	impl, total := reg.Stats()
-	if total != 135 {
-		t.Fatalf("registered %d actions, OpenAPI has 135", total)
+	if total != 136 {
+		t.Fatalf("registered %d actions, OpenAPI has 136", total)
 	}
-	if impl != 7 {
-		t.Fatalf("implemented %d actions, want 7 (6 auth + stream)", impl)
+	if impl != 8 {
+		t.Fatalf("implemented %d actions, want 8 (7 auth + stream)", impl)
 	}
-	for _, name := range []string{"login", "register", "send_code", "user_me", "logout", "captcha", "stream"} {
+	for _, name := range []string{"login", "register", "reset_password", "send_code", "user_me", "logout", "captcha", "stream"} {
 		if a := reg.Get(name); a == nil || !a.Implemented {
 			t.Fatalf("%s should be implemented", name)
 		}

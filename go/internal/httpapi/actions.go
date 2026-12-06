@@ -1,6 +1,6 @@
 package httpapi
 
-// Code generated from openapi/paths/*.yaml (135 operations). Regenerate when the contract changes:
+// Code generated from openapi/paths/*.yaml (136 operations). Regenerate when the contract changes:
 // the table is the single source of truth for which actions exist and how they are guarded.
 //
 // Implemented status is not recorded here: internal/handler/*.Register flips
@@ -106,6 +106,7 @@ var actionTable = []ActionSpec{
 	{Name: "pm_recall", Auth: AuthRequired, Admin: false},
 	{Name: "pm_send", Auth: AuthRequired, Admin: false},
 	{Name: "register", Auth: AuthNone, Admin: false},
+	{Name: "reset_password", Auth: AuthNone, Admin: false},
 	{Name: "send_code", Auth: AuthNone, Admin: false},
 	{Name: "social_group", Auth: AuthOptional, Admin: false},
 	{Name: "social_group_allmute_set", Auth: AuthRequired, Admin: true},

@@ -28,6 +28,7 @@ Web 端仅为管理后台，用于维护软件/分类/网盘推广链接和查�
 | action | 方法 | 说明 | 需登录 |
 |--------|------|------|--------|
 | login | POST | 登录获取 token | - |
+| reset_password | POST | 邮箱验证码找回密码（改密并登出所有设备） | - |
 | logout | POST | 退出 | - |
 | categories | GET | 分类列表 | - |
 | category_create / update / delete | POST | 分类管理 | ✅ |

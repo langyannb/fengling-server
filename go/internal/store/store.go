@@ -68,6 +68,10 @@ type Store interface {
 	FindUserByID(ctx context.Context, id int64) (*User, error)
 	CreateUser(ctx context.Context, u NewUser) (int64, error)
 	UpdateUserToken(ctx context.Context, id int64, token string) error
+	// ResetUserPassword atomically consumes the reset code and replaces every
+	// credential: the code's used flag, the password hash, users.token and all
+	// sessions rows commit or roll back together.
+	ResetUserPassword(ctx context.Context, userID int64, passwordHash string, codeID int64) error
 	CreateSession(ctx context.Context, userID int64, token string) error
 	DeleteSessionByToken(ctx context.Context, token string) error
 	ClearUserTokenIfMatch(ctx context.Context, token string) error
@@ -78,6 +82,7 @@ type Store interface {
 	UsernameExists(ctx context.Context, username string) (bool, error)
 	LastEmailCodeAt(ctx context.Context, email, purpose string) (time.Time, bool, error)
 	CountEmailCodesSince(ctx context.Context, email, purpose string, since time.Time) (int, error)
+	CountEmailCodeTriesSince(ctx context.Context, email, purpose string, since time.Time) (int, error)
 	CountEmailCodesByIPSince(ctx context.Context, ip string, since time.Time) (int, error)
 	InsertEmailCode(ctx context.Context, c EmailCode) error
 	ActiveEmailCode(ctx context.Context, email, purpose string) (*EmailCode, error)

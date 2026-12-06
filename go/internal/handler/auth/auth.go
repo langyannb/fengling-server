@@ -27,12 +27,13 @@ type api struct {
 	sender CodeSender
 }
 
-// Register attaches the six implemented auth actions. Every name already
+// Register attaches the seven implemented auth actions. Every name already
 // exists in the OpenAPI contract, so a typo panics at startup.
 func Register(r *httpapi.Registry, sender CodeSender) {
 	a := &api{sender: sender}
 	r.Register("login", a.login)
 	r.Register("register", a.register)
+	r.Register("reset_password", a.resetPassword)
 	r.Register("send_code", a.sendCode)
 	r.Register("user_me", a.userMe)
 	r.Register("logout", a.logout)
@@ -283,6 +284,69 @@ func (a *api) sendCode(c *httpapi.Ctx) error {
 		return httpapi.BadRequest("邮件发送失败, 请稍后重试")
 	}
 	c.OK(map[string]int{"expires_in": 300})
+	return nil
+}
+
+// resetPassword consumes a send_code?purpose=reset code: it sets the new
+// password and invalidates every session in one store transaction.
+func (a *api) resetPassword(c *httpapi.Ctx) error {
+	ctx := c.R.Context()
+	email := strings.TrimSpace(c.String("email", ""))
+	code := strings.TrimSpace(c.String("code", ""))
+	password := c.String("new_password", "")
+
+	if !auth.ValidEmail(email) {
+		return httpapi.BadRequest("邮箱格式不正确")
+	}
+	if len(password) < 6 {
+		return httpapi.BadRequest("密码至少 6 位")
+	}
+	// Same disclosure as send_code's reset branch: the address is already known
+	// to be registered by then, so saying so here leaks nothing new.
+	u, err := c.Store.FindUserByLogin(ctx, email)
+	if errors.Is(err, store.ErrNotFound) {
+		return httpapi.BadRequest("该邮箱尚未注册")
+	}
+	if err != nil {
+		return internal(c, err)
+	}
+
+	// Brute-force guard: at most 5 wrong codes per email per 10 minutes. The
+	// counter lives on email_codes.tries, so a fresh code starts at zero.
+	tries, err := c.Store.CountEmailCodeTriesSince(ctx, email, "reset", time.Now().Add(-10*time.Minute))
+	if err != nil {
+		return internal(c, err)
+	}
+	if tries >= 5 {
+		return httpapi.BadRequest("验证码错误次数过多, 请重新获取")
+	}
+
+	active, err := c.Store.ActiveEmailCode(ctx, email, "reset")
+	if errors.Is(err, store.ErrNotFound) {
+		return httpapi.BadRequest("验证码错误或已过期")
+	}
+	if err != nil {
+		return internal(c, err)
+	}
+	if subtle.ConstantTimeCompare([]byte(active.Code), []byte(code)) != 1 {
+		_ = c.Store.IncrementEmailCodeTries(ctx, active.ID)
+		return httpapi.BadRequest("验证码错误或已过期")
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return internal(c, err)
+	}
+	// The code is consumed inside the same transaction as the password change:
+	// a failure leaves it unused so the user can retry with the same code.
+	// ErrNotFound means a racing request already consumed it.
+	if err := c.Store.ResetUserPassword(ctx, u.ID, hash, active.ID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return httpapi.BadRequest("验证码错误或已过期")
+		}
+		return internal(c, err)
+	}
+	c.OK(nil)
 	return nil
 }
 

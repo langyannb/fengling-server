@@ -170,4 +170,44 @@ func TestLiveAuthAndAccount(t *testing.T) {
 		}
 		env.do(t, "GET", "user_profile", "user_id=9999", "", "").expectErr(t, "user_profile", http.StatusBadRequest, 1)
 	})
+
+	// Runs last: it logs alice out of every device, so earlier subtests keep
+	// using env.userToken. The fixture already seeded alice + a reset code.
+	t.Run("reset_password", func(t *testing.T) {
+		env.do(t, "POST", "reset_password", "",
+			`{"email":"alice@example.com","code":"000000","new_password":"resetpass1"}`, "").
+			expectErr(t, "reset_password bad code", http.StatusBadRequest, 1)
+		// The wrong-attempt counter is written outside the reset transaction and
+		// must be committed even though the request failed.
+		if n := mustScalarInt(t, env.db,
+			"SELECT tries FROM email_codes WHERE email='alice@example.com' AND purpose='reset'"); n != 1 {
+			t.Fatalf("tries after one wrong code = %d, want 1", n)
+		}
+		data := env.do(t, "POST", "reset_password", "",
+			`{"email":"alice@example.com","code":"654321","new_password":"resetpass1"}`, "").expectOK(t, "reset_password")
+		if string(data) != "null" {
+			t.Fatalf("reset_password data = %s, want null", data)
+		}
+		if n := mustScalarInt(t, env.db, "SELECT COUNT(*) FROM sessions WHERE user_id=2"); n != 0 {
+			t.Fatalf("sessions after reset = %d, want 0", n)
+		}
+		if n := mustScalarInt(t, env.db, "SELECT COUNT(*) FROM users WHERE id=2 AND token IS NULL"); n != 1 {
+			t.Fatalf("users.token not cleared: %d", n)
+		}
+		if n := mustScalarInt(t, env.db,
+			"SELECT COUNT(*) FROM email_codes WHERE email='alice@example.com' AND purpose='reset' AND used=1"); n != 1 {
+			t.Fatalf("reset code not marked used: %d", n)
+		}
+		env.do(t, "GET", "user_me", "", "", env.userToken).expectErr(t, "user_me after reset", http.StatusUnauthorized, 401)
+		env.do(t, "POST", "login", "", `{"username":"alice","password":"newsecret1"}`, "").
+			expectErr(t, "login old password after reset", http.StatusBadRequest, 1)
+		var d struct {
+			Token string `json:"token"`
+		}
+		dataAs(t, "login", env.do(t, "POST", "login", "", `{"username":"alice","password":"resetpass1"}`, "").
+			expectOK(t, "login new password after reset"), &d)
+		if len(d.Token) != 64 {
+			t.Fatalf("new login token length %d", len(d.Token))
+		}
+	})
 }

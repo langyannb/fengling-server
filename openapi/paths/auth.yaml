@@ -160,6 +160,54 @@ paths:
           $ref: '../components/envelope.yaml#/components/responses/BadRequest'
         '500':
           $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/reset_password:
+    post:
+      operationId: reset_password
+      tags: [认证账号]
+      summary: 用邮箱验证码重置密码（无需登录）
+      description: |
+        匿名。先用 `send_code?purpose=reset` 取验证码（5 分钟内有效、一次性、6 位）。
+        成功后 data = null；该用户的全部 sessions 被删除、`users.token` 置空，
+        即改密后所有设备都要重新登录。验证码标记已用与改密在同一事务里，失败回滚后
+        同一验证码仍可重试。
+        同一邮箱 10 分钟内验证码错误累计 5 次后锁定，需重新获取验证码。
+        错误(400/code 1)：`邮箱格式不正确`、`密码至少 6 位`、`该邮箱尚未注册`、
+        `验证码错误次数过多, 请重新获取`、`验证码错误或已过期`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, new_password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  description: 6 位邮箱验证码。
+                new_password:
+                  type: string
+                  minLength: 6
+      responses:
+        '200':
+          description: 重置成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: 'null'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
   /api.php/user_me:
     get:
       operationId: user_me
