@@ -337,11 +337,34 @@ components:
           type: string
         banner_sub:
           type: string
+    ApkArtifact:
+      type: object
+      description: |
+        `version.apks[]` 的一项：按 ABI 拆分的安装包。`size` 是字节数；
+        `sha256` 可选，客户端下载后用它校验（传输是 HTTP，没有别的完整性手段）。
+      required: [abi, url, size]
+      properties:
+        abi:
+          type: string
+          enum: [arm64-v8a, armeabi-v7a, x86_64]
+        url:
+          type: string
+          description: http(s) 直链。
+        size:
+          type: integer
+          minimum: 1
+          description: 字节；必须是正整数。
+        sha256:
+          type: string
+          pattern: '^[a-fA-F0-9]{64}$'
+          description: 可选；64 位 hex，服务端写入时转小写。
     VersionInfo:
       type: object
       description: |
         `version` 的 data。仅当 settings 里有 `latest_version` 行时，force_update/size_mb/release_date
         才被赋值；没有该行时这三个键输出 null（PHP 未定义变量，notice 被抑制）。
+        `apks` 只在管理员写入非空列表时出现；旧配置不返回该键（不返回空数组）。
+        `url` 始终保留给只认单一地址的旧客户端，发布拆分包时应指向 arm64-v8a。
       required: [version, url, update_log, update_mode, force_update, size_mb, release_date]
       properties:
         version:
@@ -362,6 +385,11 @@ components:
         release_date:
           type: [string, 'null']
           description: 无配置行时为 null；有值时 "YYYY-MM-DD"。
+        apks:
+          type: array
+          description: 可选；按 ABI 拆分的安装包。缺失时客户端回退 `url`。
+          items:
+            $ref: '#/components/schemas/ApkArtifact'
     NoticeConfig:
       type: object
       required: [content, mode, enabled]

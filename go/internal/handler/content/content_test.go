@@ -361,6 +361,41 @@ func TestVersionDefaultsAndStored(t *testing.T) {
 	}
 }
 
+func TestVersionApksPassthrough(t *testing.T) {
+	srv, st, _ := setup(t)
+	var d map[string]any
+
+	// 旧配置没有 apks：响应里不出现该键（而不是空数组）。
+	e := expectOK(t, get(srv, "version", "", nil))
+	_ = json.Unmarshal(e.Data, &d)
+	if _, ok := d["apks"]; ok {
+		t.Fatalf("version without apks returned the key: %s", e.Data)
+	}
+
+	st.SetSetting("latest_version", `{"version":"1.1.30","url":"https://apk/arm64.apk","update_log":"","update_mode":"internal","force_update":0,"size_mb":20.5,"release_date":"2026-12-08","apks":[{"abi":"arm64-v8a","url":"https://apk/arm64.apk","size":21533495,"sha256":"`+strings.Repeat("a", 64)+`"},{"abi":"armeabi-v7a","url":"https://apk/armv7.apk","size":19415603}]}`)
+	e = expectOK(t, get(srv, "version", "", nil))
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	apks, ok := d["apks"].([]any)
+	if !ok || len(apks) != 2 {
+		t.Fatalf("apks not passed through: %s", e.Data)
+	}
+	first := apks[0].(map[string]any)
+	if first["abi"] != "arm64-v8a" || first["size"].(float64) != 21533495 {
+		t.Fatalf("apks altered: %s", e.Data)
+	}
+
+	// 存了空数组也按没有 apks 处理，避免客户端误判。
+	st.SetSetting("latest_version", `{"version":"1.1.30","apks":[]}`)
+	e = expectOK(t, get(srv, "version", "", nil))
+	d = map[string]any{}
+	_ = json.Unmarshal(e.Data, &d)
+	if _, ok := d["apks"]; ok {
+		t.Fatalf("empty apks must be omitted: %s", e.Data)
+	}
+}
+
 func TestAboutConfigGet(t *testing.T) {
 	srv, st, _ := setup(t)
 	var d map[string]any
