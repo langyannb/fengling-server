@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -34,6 +35,9 @@ import (
 	s3store "github.com/fengling/share-server/internal/s3"
 	"github.com/fengling/share-server/internal/store"
 )
+
+// version is stamped at build time: -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
 	cfg, err := config.Load()
@@ -95,7 +99,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		fmt.Fprintf(w, `{"ok":true,"version":%q}`, version)
 	})
 	mux.Handle("/", api)
 

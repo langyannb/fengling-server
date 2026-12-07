@@ -10,8 +10,8 @@ func TestLoadBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(migs) != 1 {
-		t.Fatalf("loaded %d migrations, want 1", len(migs))
+	if len(migs) != 2 {
+		t.Fatalf("loaded %d migrations, want 2", len(migs))
 	}
 	m := migs[0]
 	if m.Version != 1 || m.Name != "init" {
@@ -29,6 +29,24 @@ func TestLoadBaseline(t *testing.T) {
 	}
 	if !strings.Contains(SchemaMigrationsDDL, "schema_migrations") {
 		t.Fatal("version table DDL missing")
+	}
+
+	align := migs[1]
+	if align.Version != 2 || align.Name != "align_production" {
+		t.Fatalf("migration = %04d %s", align.Version, align.Name)
+	}
+	if !strings.Contains(align.UpSQL, "ADD COLUMN IF NOT EXISTS") ||
+		!strings.Contains(align.UpSQL, "ADD KEY IF NOT EXISTS") {
+		t.Fatal("align up is not the idempotent additive form")
+	}
+	if !strings.Contains(align.UpSQL, "_schema_align_journal") {
+		t.Fatal("align up does not journal what it adds")
+	}
+	if !strings.Contains(align.DownSQL, "_schema_align_0002_down") {
+		t.Fatal("align down does not undo the journal")
+	}
+	if got := len(Statements(align.UpSQL)); got < 280 {
+		t.Fatalf("align up statements = %d, want the full baseline surface", got)
 	}
 }
 

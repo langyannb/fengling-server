@@ -50,7 +50,7 @@ go/
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
 ├── internal/migrate/             baseline 加载器（不连库）
-│   └── migrations/               0001_init.up.sql / 0001_init.down.sql
+│   └── migrations/               0001_init.{up,down}.sql / 0002_align_production.{up,down}.sql
 ├── config.example.env
 └── README.md
 ```
@@ -120,7 +120,7 @@ go run ./cmd/server
 ```bash
 FENGLING_STORE=memory FENGLING_ADDR=127.0.0.1:8080 go run ./cmd/server
 curl -s 'http://127.0.0.1:8080/api.php?action=captcha' | head -c 120
-curl -s 'http://127.0.0.1:8080/healthz'
+curl -s 'http://127.0.0.1:8080/healthz'   # {"ok":true,"version":"a8c5813"}
 ```
 
 ### 环境变量
@@ -399,6 +399,14 @@ Cookie。`uc_cookie_set` 即使 `verified=false` 也保存 Cookie，这是 PHP �
 
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
 `tools/install_*.php` 的最终结构，共 28 张表；`.down.sql` 逆序删除这 28 张表。
+
+`0002_align_production.{up,down}.sql` 用于把**已经跑了很多年的旧库**补到 baseline：
+up 只做 `CREATE TABLE IF NOT EXISTS` 与 `ALTER .. ADD .. IF NOT EXISTS`，可重复执行；
+执行前后各拍一次 `information_schema` 快照，把本次真正新增的对象记进
+`_schema_align_journal`。down 按日志逆序撤销，只删 up 亲手加的东西。2026-12-07 实测：
+当前生产库已是 baseline 的超集，up 只补 `users.idx_role_active`；13 表的 `schema.sql`
+旧库跑完后 baseline 缺失对象为 0，重复执行与 down 还原均通过。
+
 `internal/migrate` 只做**文件加载与语句切分**，没有在启动时连库执行：
 
 - `migrate.Load()` 读取 `0001_init.{up,down}.sql`；

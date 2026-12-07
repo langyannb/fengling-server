@@ -795,8 +795,8 @@ func TestMySQLSmokeEmptyAndWrites(t *testing.T) {
 		if err := db.QueryRow("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()").Scan(&n); err != nil {
 			t.Fatal(err)
 		}
-		if n != 29 { // 28 domain tables + schema_migrations
-			t.Fatalf("table count = %d, want 29", n)
+		if n != 30 { // 28 domain tables + schema_migrations + 0002 journal
+			t.Fatalf("table count = %d, want 30", n)
 		}
 	})
 }
