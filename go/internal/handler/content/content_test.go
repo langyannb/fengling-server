@@ -116,17 +116,18 @@ func ptrStr(v string) *string { return &v }
 func TestContentRegistry(t *testing.T) {
 	_, _, reg := setup(t)
 	impl, total := reg.Stats()
-	if total != 136 {
+	if total != 140 {
 		t.Fatalf("total %d", total)
 	}
-	if impl != 18 {
-		t.Fatalf("implemented %d, want 18", impl)
+	if impl != 20 {
+		t.Fatalf("implemented %d, want 20", impl)
 	}
 	for _, name := range []string{
 		"banners", "categories", "apps", "app_detail", "link_click", "version",
 		"about_config_get", "notice_get", "contributors", "contributor_apps",
 		"crash_report", "harm_report", "video_config", "stats",
 		"crash_reports", "harm_reports", "harm_report_delete", "harm_report_status",
+		"comments", "comment_admin_list",
 	} {
 		if a := reg.Get(name); a == nil || !a.Implemented {
 			t.Fatalf("%s not implemented", name)
@@ -503,3 +504,129 @@ func TestStatsRequiresAdminAndAggregates(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+type commentItem struct {
+	ID        int64  `json:"id"`
+	UserID    int64  `json:"user_id"`
+	Nickname  string `json:"nickname"`
+	Avatar    string `json:"avatar"`
+	Rating    *int64 `json:"rating"`
+	Content   string `json:"content"`
+	CreatedAt string `json:"created_at"`
+	AppID     int64  `json:"app_id"`
+	AppName   string `json:"app_name"`
+	IsDeleted int64  `json:"is_deleted"`
+}
+
+type commentPage struct {
+	List  []commentItem `json:"list"`
+	Total int64         `json:"total"`
+	Avg   float64       `json:"avg_rating"`
+	My    *commentItem  `json:"my_comment"`
+}
+
+type adminCommentPage struct {
+	List     []commentItem `json:"list"`
+	Total    int64         `json:"total"`
+	Page     int           `json:"page"`
+	PageSize int           `json:"page_size"`
+}
+
+func mustUserID(t *testing.T, st *store.Memory, username string) int64 {
+	t.Helper()
+	u, err := st.FindUserByLogin(t.Context(), username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+func TestCommentsList(t *testing.T) {
+	srv, st, _ := setup(t)
+	seedUser(t, st, "alice", "user")
+	seedUser(t, st, "bob", "user")
+	seedUser(t, st, "root", "admin")
+	alice, bob := mustUserID(t, st, "alice"), mustUserID(t, st, "bob")
+	appID := st.AddApp(store.App{Name: "A", IsActive: 1})
+	five := int64(5)
+	aliceComment := st.AddComment(store.Comment{AppID: appID, UserID: alice, Content: "great", Rating: &five})
+	st.AddComment(store.Comment{AppID: appID, UserID: bob, Content: "meh"})
+	st.AddComment(store.Comment{AppID: 999, UserID: bob, Content: "another app"})
+	q := "app_id=" + strconv.Itoa(int(appID))
+
+	// anonymous: no my_comment, newest first, avg ignores the unrated row
+	var d commentPage
+	if err := json.Unmarshal(expectOK(t, get(srv, "comments", q, nil)).Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Total != 2 || len(d.List) != 2 || d.Avg != 5 || d.My != nil {
+		t.Fatalf("anonymous comments: %+v", d)
+	}
+	if d.List[0].Content != "meh" || d.List[1].ID != aliceComment {
+		t.Fatalf("newest first: %+v", d.List)
+	}
+	if d.List[0].Nickname != "bob" || d.List[0].Rating != nil {
+		t.Fatalf("nickname fallback / nil rating: %+v", d.List[0])
+	}
+
+	// logged in: my_comment + page/page_size
+	if err := json.Unmarshal(expectOK(t, get(srv, "comments", q+"&page=2&page_size=1",
+		map[string]string{"Authorization": "Bearer tok-alice"})).Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Total != 2 || len(d.List) != 1 || d.List[0].ID != aliceComment || d.My == nil || d.My.ID != aliceComment {
+		t.Fatalf("logged-in comments: %+v", d)
+	}
+
+	expectErr(t, get(srv, "comments", "", nil), http.StatusBadRequest, 1, "参数错误")
+
+	// admin list: includes soft-deleted rows and the app name
+	expectErr(t, get(srv, "comment_admin_list", "", nil), http.StatusUnauthorized, 401, "未登录")
+	expectErr(t, get(srv, "comment_admin_list", "", map[string]string{"Authorization": "Bearer tok-bob"}),
+		http.StatusForbidden, 403, "没有权限, 仅管理员可操作")
+
+	admin := map[string]string{"Authorization": "Bearer tok-root"}
+	var page adminCommentPage
+	if err := json.Unmarshal(expectOK(t, get(srv, "comment_admin_list", "", admin)).Data, &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 3 || len(page.List) != 3 || page.Page != 1 || page.PageSize != 20 {
+		t.Fatalf("admin list: %+v", page)
+	}
+	byID := map[int64]commentItem{}
+	for _, row := range page.List {
+		byID[row.ID] = row
+	}
+	if byID[aliceComment].AppName != "A" || byID[aliceComment].IsDeleted != 0 {
+		t.Fatalf("admin row: %+v", byID[aliceComment])
+	}
+	if err := json.Unmarshal(expectOK(t, get(srv, "comment_admin_list", "keyword=meh", admin)).Data, &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || page.List[0].Content != "meh" {
+		t.Fatalf("admin keyword filter: %+v", page)
+	}
+	if err := json.Unmarshal(expectOK(t, get(srv, "comment_admin_list", "app_id=999", admin)).Data, &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || page.List[0].AppName != "" {
+		t.Fatalf("admin app filter / orphan app name: %+v", page)
+	}
+
+	// soft delete: hidden from the public list, kept in the admin list
+	if err := st.DeleteComment(t.Context(), aliceComment); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(expectOK(t, get(srv, "comments", q, nil)).Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Total != 1 || d.Avg != 0 || len(d.List) != 1 {
+		t.Fatalf("deleted comment still listed: %+v", d)
+	}
+	if err := json.Unmarshal(expectOK(t, get(srv, "comment_admin_list", "", admin)).Data, &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 3 || page.List[2].ID != aliceComment || page.List[2].IsDeleted != 1 {
+		t.Fatalf("admin list after delete: %+v", page.List)
+	}
+}

@@ -464,3 +464,86 @@ func TestContributorsCRUDAndDeleteCascade(t *testing.T) {
 		t.Fatalf("app still references deleted contributor: %q", detail.ContributorQQ)
 	}
 }
+
+func TestCommentAddUpsertDelete(t *testing.T) {
+	srv, st := setup(t)
+	_, alice := seedUser(t, st, "alice", "user")
+	bobID, bob := seedUser(t, st, "bob", "user")
+	_, admin := seedUser(t, st, "root", "admin")
+	appID := st.AddApp(store.App{Name: "A", IsActive: 1})
+	app := itoa(appID)
+	ctx := t.Context()
+
+	// 未登录 401
+	expectErr(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"x"}`, nil),
+		http.StatusUnauthorized, 401, "登录已失效")
+
+	// 参数校验
+	expectErr(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"   "}`, bearer(alice)),
+		http.StatusBadRequest, 1, "评论内容不能为空")
+	expectErr(t, post(srv, "comment_add", `{"app_id":999,"content":"x"}`, bearer(alice)),
+		http.StatusBadRequest, 1, "软件不存在")
+	expectErr(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"x","rating":6}`, bearer(alice)),
+		http.StatusBadRequest, 1, "评分必须是 1-5")
+	expectErr(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"`+strings.Repeat("长", 1001)+`"}`, bearer(alice)),
+		http.StatusBadRequest, 1, "评论内容不能超过 1000 字")
+
+	// 首次提交：content 去首尾空白
+	e := expectOK(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"  first  ","rating":5}`, bearer(alice)))
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(e.Data, &created); err != nil || created.ID == 0 {
+		t.Fatalf("comment_add: %v %s", err, e.Data)
+	}
+	list, total, err := st.ListComments(ctx, appID, 1, 20)
+	if err != nil || total != 1 || list[0].ID != created.ID || list[0].Content != "first" {
+		t.Fatalf("after add: total=%d list=%+v err=%v", total, list, err)
+	}
+	if list[0].Rating == nil || *list[0].Rating != 5 {
+		t.Fatalf("rating: %+v", list[0].Rating)
+	}
+
+	// 同一用户 60 秒内只能提交一次
+	expectErr(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"again"}`, bearer(alice)),
+		http.StatusTooManyRequests, 429, "提交太频繁，请稍后再试")
+	if _, total, _ = st.ListComments(ctx, appID, 1, 20); total != 1 {
+		t.Fatalf("rate-limited submit wrote a row: total=%d", total)
+	}
+
+	// UPSERT：预置一条很旧的评论，再走 HTTP 提交 → 更新同一行，不新增
+	old := st.AddComment(store.Comment{AppID: appID, UserID: bobID, Content: "old", CreatedAt: "2020-01-01 00:00:00"})
+	expectOK(t, post(srv, "comment_add", `{"app_id":`+app+`,"content":"new","rating":3}`, bearer(bob)))
+	list, total, _ = st.ListComments(ctx, appID, 1, 20)
+	if total != 2 {
+		t.Fatalf("upsert created a row: total=%d", total)
+	}
+	row := list[0]
+	if row.ID != old || row.UserID != bobID || row.Content != "new" || row.Rating == nil || *row.Rating != 3 {
+		t.Fatalf("upsert row: %+v", row)
+	}
+
+	// 删除权限与软删除
+	expectErr(t, post(srv, "comment_delete", `{"id":`+itoa(created.ID)+`}`, bearer(bob)),
+		http.StatusForbidden, 403, "没有权限删除该评论")
+	expectErr(t, post(srv, "comment_delete", `{"id":123456}`, bearer(alice)),
+		http.StatusBadRequest, 1, "评论不存在")
+	expectErr(t, post(srv, "comment_delete", `{}`, bearer(alice)),
+		http.StatusBadRequest, 1, "参数错误")
+	expectErr(t, post(srv, "comment_delete", `{"id":`+itoa(created.ID)+`}`, nil),
+		http.StatusUnauthorized, 401, "登录已失效")
+
+	e = expectOK(t, post(srv, "comment_delete", `{"id":`+itoa(created.ID)+`}`, bearer(alice)))
+	if string(e.Data) != "null" {
+		t.Fatalf("comment_delete data = %s", e.Data)
+	}
+	if _, total, _ = st.ListComments(ctx, appID, 1, 20); total != 1 {
+		t.Fatalf("soft-deleted comment still listed: total=%d", total)
+	}
+
+	// 管理员可删任意评论
+	expectOK(t, post(srv, "comment_delete", `{"id":`+itoa(old)+`}`, bearer(admin)))
+	if _, total, _ = st.ListComments(ctx, appID, 1, 20); total != 0 {
+		t.Fatalf("admin delete left rows: total=%d", total)
+	}
+}

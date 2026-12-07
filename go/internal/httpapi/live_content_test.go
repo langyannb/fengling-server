@@ -5,6 +5,7 @@ package httpapi_test
 // JSON response, including []byte/NULL/time-column scanning.
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 )
@@ -284,5 +285,166 @@ func TestLiveContentWrite(t *testing.T) {
 			expectOK(t, "contributor_delete")
 		env.do(t, "POST", "contributor_create", "", `{"qq":"1001","name":"dup"}`, env.adminToken).
 			expectErr(t, "contributor_create duplicate qq", http.StatusBadRequest, 1)
+	})
+}
+
+func TestLiveComments(t *testing.T) {
+	env := openLiveEnv(t)
+
+	t.Run("empty_list", func(t *testing.T) {
+		var d map[string]any
+		dataAs(t, "comments", env.do(t, "GET", "comments", "app_id=1", "", "").expectOK(t, "comments"), &d)
+		if d["total"].(float64) != 0 || d["avg_rating"].(float64) != 0 || d["my_comment"] != nil {
+			t.Fatalf("empty comments: %v", d)
+		}
+		if list, ok := d["list"].([]any); !ok || len(list) != 0 {
+			t.Fatalf("empty list: %v", d["list"])
+		}
+	})
+
+	var aliceID int64
+	created := struct {
+		ID int64 `json:"id"`
+	}{}
+	t.Run("add_and_rate_limit", func(t *testing.T) {
+		aliceID = mustScalarInt(t, env.db, "SELECT id FROM users WHERE username='alice'")
+		e := env.do(t, "POST", "comment_add", "", `{"app_id":1,"content":" first ","rating":5}`, env.userToken).
+			expectOK(t, "comment_add")
+		if err := json.Unmarshal(e, &created); err != nil || created.ID == 0 {
+			t.Fatalf("comment_add data: %v %s", err, e)
+		}
+		if got := mustScalarString(t, env.db, "SELECT CONCAT(content,'/',rating) FROM app_comments WHERE id = ?", created.ID); got != "first/5" {
+			t.Fatalf("stored comment = %q", got)
+		}
+		env.do(t, "POST", "comment_add", "", `{"app_id":1,"content":"again"}`, env.userToken).
+			expectErr(t, "comment_add", http.StatusTooManyRequests, 429)
+		if n := mustScalarInt(t, env.db, "SELECT COUNT(*) FROM app_comments WHERE app_id=1 AND user_id=?", aliceID); n != 1 {
+			t.Fatalf("rate-limited submit wrote %d rows", n)
+		}
+		env.do(t, "POST", "comment_add", "", `{"app_id":999,"content":"x"}`, env.userToken).
+			expectErr(t, "comment_add", http.StatusBadRequest, 1)
+	})
+
+	t.Run("list_and_my_comment", func(t *testing.T) {
+		var d map[string]any
+		dataAs(t, "comments", env.do(t, "GET", "comments", "app_id=1", "", env.userToken).expectOK(t, "comments"), &d)
+		if d["total"].(float64) != 1 || d["avg_rating"].(float64) != 5 {
+			t.Fatalf("after add: %v", d)
+		}
+		my, ok := d["my_comment"].(map[string]any)
+		if !ok || int64(my["id"].(float64)) != created.ID || int64(my["user_id"].(float64)) != aliceID {
+			t.Fatalf("my_comment: %v", d["my_comment"])
+		}
+		row := d["list"].([]any)[0].(map[string]any)
+		if row["content"] != "first" || row["rating"].(float64) != 5 || row["nickname"] == "" {
+			t.Fatalf("list row: %v", row)
+		}
+	})
+
+	t.Run("upsert_keeps_one_row", func(t *testing.T) {
+		mustExec(t, env.db, "UPDATE app_comments SET created_at = NOW() - INTERVAL 120 SECOND WHERE id = ?", created.ID)
+		e := env.do(t, "POST", "comment_add", "", `{"app_id":1,"content":"edited","rating":3}`, env.userToken).
+			expectOK(t, "comment_add")
+		var again struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(e, &again); err != nil || again.ID != created.ID {
+			t.Fatalf("upsert id: %v %s (want %d)", err, e, created.ID)
+		}
+		if n := mustScalarInt(t, env.db, "SELECT COUNT(*) FROM app_comments WHERE app_id=1 AND user_id=?", aliceID); n != 1 {
+			t.Fatalf("upsert left %d rows", n)
+		}
+		if got := mustScalarString(t, env.db, "SELECT CONCAT(content,'/',rating) FROM app_comments WHERE id = ?", created.ID); got != "edited/3" {
+			t.Fatalf("upsert did not update: %q", got)
+		}
+	})
+
+	var bobID int64
+	var bobComment int64
+	t.Run("unrated_and_avg", func(t *testing.T) {
+		bobID = mustScalarInt(t, env.db, "SELECT id FROM users WHERE username='bob'")
+		e := env.do(t, "POST", "comment_add", "", `{"app_id":1,"content":"no rating"}`, env.bobToken).
+			expectOK(t, "comment_add")
+		var b struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(e, &b); err != nil {
+			t.Fatal(err)
+		}
+		bobComment = b.ID
+		var d map[string]any
+		dataAs(t, "comments", env.do(t, "GET", "comments", "app_id=1", "", "").expectOK(t, "comments"), &d)
+		if d["total"].(float64) != 2 || d["avg_rating"].(float64) != 3 {
+			t.Fatalf("avg must ignore the unrated row: %v", d)
+		}
+	})
+
+	t.Run("delete_permissions", func(t *testing.T) {
+		env.do(t, "POST", "comment_delete", "", `{"id":`+itoa(created.ID)+`}`, env.bobToken).
+			expectErr(t, "comment_delete", http.StatusForbidden, 403)
+		env.do(t, "POST", "comment_delete", "", `{"id":123456}`, env.userToken).
+			expectErr(t, "comment_delete", http.StatusBadRequest, 1)
+		e := env.do(t, "POST", "comment_delete", "", `{"id":`+itoa(created.ID)+`}`, env.userToken).
+			expectOK(t, "comment_delete")
+		if string(e) != "null" {
+			t.Fatalf("comment_delete data = %s", e)
+		}
+		if n := mustScalarInt(t, env.db, "SELECT is_deleted FROM app_comments WHERE id = ?", created.ID); n != 1 {
+			t.Fatalf("comment was not soft-deleted")
+		}
+
+		var d map[string]any
+		dataAs(t, "comments", env.do(t, "GET", "comments", "app_id=1", "", "").expectOK(t, "comments"), &d)
+		if d["total"].(float64) != 1 {
+			t.Fatalf("deleted comment still listed: %v", d)
+		}
+	})
+
+	t.Run("admin_list", func(t *testing.T) {
+		env.do(t, "GET", "comment_admin_list", "", "", env.userToken).
+			expectErr(t, "comment_admin_list", http.StatusForbidden, 403)
+		var d map[string]any
+		dataAs(t, "comment_admin_list", env.do(t, "GET", "comment_admin_list", "", "", env.adminToken).
+			expectOK(t, "comment_admin_list"), &d)
+		if d["total"].(float64) != 2 || len(d["list"].([]any)) != 2 {
+			t.Fatalf("admin list: %v", d)
+		}
+		for _, raw := range d["list"].([]any) {
+			row := raw.(map[string]any)
+			if row["app_name"] != "AppOne" {
+				t.Fatalf("admin app_name: %v", row)
+			}
+			if int64(row["id"].(float64)) == created.ID && row["is_deleted"].(float64) != 1 {
+				t.Fatalf("admin should see the soft-deleted row: %v", row)
+			}
+		}
+		dataAs(t, "comment_admin_list", env.do(t, "GET", "comment_admin_list", "keyword=edited", "", env.adminToken).
+			expectOK(t, "comment_admin_list"), &d)
+		if d["total"].(float64) != 1 {
+			t.Fatalf("admin keyword filter: %v", d)
+		}
+		env.do(t, "POST", "comment_delete", "", `{"id":`+itoa(bobComment)+`}`, env.adminToken).
+			expectOK(t, "comment_delete")
+		if n := mustScalarInt(t, env.db, "SELECT COUNT(*) FROM app_comments WHERE app_id=1 AND is_deleted=1"); n != 2 {
+			t.Fatalf("admin delete: %d soft-deleted rows", n)
+		}
+	})
+
+	t.Run("resurrect_after_delete", func(t *testing.T) {
+		mustExec(t, env.db, "UPDATE app_comments SET created_at = NOW() - INTERVAL 120 SECOND WHERE id = ?", bobComment)
+		e := env.do(t, "POST", "comment_add", "", `{"app_id":1,"content":"back","rating":2}`, env.bobToken).
+			expectOK(t, "comment_add")
+		var again struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(e, &again); err != nil || again.ID != bobComment {
+			t.Fatalf("resurrect id: %v %s (want %d)", err, e, bobComment)
+		}
+		if n := mustScalarInt(t, env.db, "SELECT COUNT(*) FROM app_comments WHERE app_id=1 AND user_id=?", bobID); n != 1 {
+			t.Fatalf("resurrect left %d rows", n)
+		}
+		if n := mustScalarInt(t, env.db, "SELECT is_deleted FROM app_comments WHERE id = ?", bobComment); n != 0 {
+			t.Fatal("resurrect did not clear is_deleted")
+		}
 	})
 }

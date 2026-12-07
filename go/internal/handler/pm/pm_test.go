@@ -126,8 +126,8 @@ func TestPMRegistry(t *testing.T) {
 	reg := httpapi.NewRegistry()
 	pmhandler.Register(reg, st, nil, "")
 	impl, total := reg.Stats()
-	if total != 136 || impl != 5 {
-		t.Fatalf("impl/total = %d/%d, want 5/136", impl, total)
+	if total != 140 || impl != 5 {
+		t.Fatalf("impl/total = %d/%d, want 5/140", impl, total)
 	}
 }
 

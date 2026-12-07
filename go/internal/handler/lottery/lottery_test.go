@@ -123,8 +123,8 @@ func TestLotteryRegistry(t *testing.T) {
 	reg := httpapi.NewRegistry()
 	lotteryhandler.Register(reg, st)
 	impl, total := reg.Stats()
-	if total != 136 || impl != 3 {
-		t.Fatalf("impl/total = %d/%d, want 3/136", impl, total)
+	if total != 140 || impl != 3 {
+		t.Fatalf("impl/total = %d/%d, want 3/140", impl, total)
 	}
 }
 

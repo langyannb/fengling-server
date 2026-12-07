@@ -15,7 +15,8 @@ import (
 )
 
 type api struct {
-	store store.ContentAdminStore
+	store   store.ContentAdminStore
+	comment store.CommentStore
 }
 
 func adminOnly(h httpapi.HandlerFunc) httpapi.HandlerFunc {
@@ -32,7 +33,11 @@ func Register(r *httpapi.Registry, st store.Store) {
 	if !ok {
 		panic("store does not implement store.ContentAdminStore")
 	}
-	a := &api{store: cs}
+	cms, ok := st.(store.CommentStore)
+	if !ok {
+		panic("store does not implement store.CommentStore")
+	}
+	a := &api{store: cs, comment: cms}
 	r.Register("category_create", adminOnly(a.categoryCreate))
 	r.Register("category_update", adminOnly(a.categoryUpdate))
 	r.Register("category_delete", adminOnly(a.categoryDelete))
@@ -51,6 +56,8 @@ func Register(r *httpapi.Registry, st store.Store) {
 	r.Register("contributor_create", adminOnly(a.contributorCreate))
 	r.Register("contributor_update", adminOnly(a.contributorUpdate))
 	r.Register("contributor_delete", adminOnly(a.contributorDelete))
+	r.Register("comment_add", a.commentAdd)
+	r.Register("comment_delete", a.commentDelete)
 }
 
 func internal(c *httpapi.Ctx, err error) error {

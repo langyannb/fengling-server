@@ -117,7 +117,8 @@ ssh root@43.248.184.131 "mysql -uflfxk -p'***' -N -B -e \
 | fresh：只跑 0001 → 0002 | journal 0 条，no-op |
 | `schema.sql` 旧库（13 表）→ 0002 | 补 15 表 + 9 列 + 3 索引；baseline 缺失对象 **0**；行数不变（users/settings）；重复执行 journal 不变；down 后结构与迁移前**逐字节一致**（fingerprint diff 为空） |
 | 生产结构 + 生产数据副本（30,417 行）→ 0002 | 只加 `users.idx_role_active`；28 表行数逐表不变 |
-| Go live 测试：`0001+0002` 经 `migrate.Statements` 在 MariaDB 建库 | `internal/store`、`internal/httpapi`（136 action）全部通过 |
+| Go live 测试：`0001+0002` 经 `migrate.Statements` 在 MariaDB 建库 | `internal/store`、`internal/httpapi`（140 action）全部通过 |
+| 生产结构副本 → 0003（本机） | 只新增 `app_comments`；其余表结构/索引不变，users/apps/categories 行数与校验和不变；重复执行无变化；down 恢复原结构 |
 
 复现命令（本机）：
 
@@ -320,7 +321,7 @@ location = /api.php {
 
 ## 7. 切换顺序（按 action 灰度）
 
-名单取自 `go/internal/httpapi/actions.go`（136 个）。每一批先把对应 action 放进
+名单取自 `go/internal/httpapi/actions.go`（140 个）。每一批先把对应 action 放进
 `VITE_GO_ACTIONS`，构建、发布、跑冒烟、观察一个窗口，再进下一批。
 
 ### 批次 A：只读（46 个）

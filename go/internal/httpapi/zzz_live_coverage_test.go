@@ -29,6 +29,7 @@ var liveRequired = map[string][]string{
 	"admin_user_tags_set": {"user_id", "tags"}, "admin_user_unmute": {"user_id"},
 	"app_create": {"name"}, "app_delete": {"id"}, "app_detail": {"id"}, "app_update": {"id"},
 	"banner_delete": {"id"}, "banner_update": {"id"}, "category_create": {"name"},
+	"comment_add": {"app_id", "content"}, "comment_delete": {"id"}, "comments": {"app_id"},
 	"category_delete": {"id"}, "category_update": {"id"}, "contributor_create": {"qq"},
 	"contributor_delete": {"id"}, "contributor_update": {"id"}, "crash_report": {"stack"},
 	"email_verify": {"email", "code"}, "email_verify_send": {"captcha_token", "captcha_code"},

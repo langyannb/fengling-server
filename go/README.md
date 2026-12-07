@@ -5,11 +5,11 @@
 
 ## 状态
 
-- **136 / 136 个 action 已实现**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
-- 启动日志打印 `"implemented":136,"total":136`；不再有任何 501 桩。
-- 覆盖：认证/账号 12 个（B2/B4 + reset_password），内容 18 个（B3/B13），群聊 15 个（B5），私聊 5 个（B6），
+- **140 / 140 个 action 已实现**（`internal/httpapi/actions.go`，由 OpenAPI 生成）。
+- 启动日志打印 `"implemented":140,"total":140`；不再有任何 501 桩。
+- 覆盖：认证/账号 12 个（B2/B4 + reset_password），内容 20 个（B3/B13），群聊 15 个（B5），私聊 5 个（B6），
   抽奖/通知 6 个（B7），上传 5 个（B8），后台群/消息/私聊/标签 19 个（B9），后台抽奖 15 个（B10），
-  基础写操作 18 个（B11），播放器 8 个 + UC 7 个（B12），后台用户/视频/审核 11 个（B13）。
+  基础写操作 20 个（B11），播放器 8 个 + UC 7 个（B12），后台用户/视频/审核 11 个（B13）。
 - `stream` 不再做 SSE：固定返回 `HTTP 410 + code 410`，msg 指向
   `FENGLING_WS_URL`。实时消息全部走 `../ws/` 的 WebSocket。
 
@@ -20,7 +20,7 @@ go/
 ├── cmd/server/main.go            启动、slog、store 选择、优雅退出
 ├── internal/config/              纯环境变量配置
 ├── internal/httpapi/
-│   ├── actions.go                136 个 ActionSpec（从 OpenAPI 生成）
+│   ├── actions.go                140 个 ActionSpec（从 OpenAPI 生成）
 │   ├── registry.go               注册表 + 501 桩
 │   ├── server.go                 统一入口、鉴权、请求 ID、panic、限流、CORS
 │   ├── envelope.go               {code,msg,data} / {code,msg}
@@ -50,7 +50,7 @@ go/
 ├── internal/handler/realtime/    stream 的 410 弃用响应
 ├── internal/mailer/              SMTP 验证码邮件
 ├── internal/migrate/             baseline 加载器（不连库）
-│   └── migrations/               0001_init.{up,down}.sql / 0002_align_production.{up,down}.sql
+│   └── migrations/               0001_init / 0002_align_production / 0003_app_comments（各 .up/.down）
 ├── config.example.env
 └── README.md
 ```
@@ -83,7 +83,7 @@ mariadb --socket=/tmp/opencode/mysql.sock -uroot -e "
   CREATE USER 'feng'@'127.0.0.1' IDENTIFIED BY 'feng';
   GRANT ALL ON fengling_test.* TO 'feng'@'127.0.0.1';"
 
-# 测试会 DROP 该库里的所有表并重跑 0001_init.up.sql（库名必须以 _test 结尾）
+# 测试会 DROP 该库里的所有表并按版本重跑全部 up 迁移（库名必须以 _test 结尾）
 export FENGLING_TEST_DSN='feng:feng@tcp(127.0.0.1:3307)/fengling_test?charset=utf8mb4&loc=Local'
 go test ./internal/store/ -count=1 -v
 ```
@@ -96,7 +96,7 @@ go test ./internal/store/ -count=1 -v
 ### Handler 端到端真库测试
 
 同一个 `FENGLING_TEST_DSN` 也门控 `internal/httpapi/*_live_test.go`：用真实 MySQL store
-构造 Registry，`httptest.NewServer` 起完整 HTTP 服务，对全部 136 个 action 发请求
+构造 Registry，`httptest.NewServer` 起完整 HTTP 服务，对全部 140 个 action 发请求
 （成功路径、参数错误、无 token、普通用户访问 admin）。登录态由真实 `login` 产生，
 没有手造 token；上传类打到本地 S3 替身。未设置 DSN 时这些测试全部 skip。
 
@@ -187,7 +187,7 @@ location = /__go_api {
 - `code` 不在 400–599 时 HTTP 固定 400（所以参数错误是 `HTTP 400 + code 1`）；
   401/403/404/429/500/501/410 的 HTTP 与 code 相同。
 - 未知 action：`HTTP 404 + code 404 + msg 未知操作: <action>`。
-- 未实现的 action 会返回 `HTTP 501 + code 501`；当前 136 个 action 已全部实现，该分支只剩注册表兜底。
+- 未实现的 action 会返回 `HTTP 501 + code 501`；当前 140 个 action 已全部实现，该分支只剩注册表兜底。
 - 鉴权：优先 `Authorization: Bearer <token>`，并兼容 query/body 的 `token`（同
   `current_user()`）；普通登录接口缺 token 返回 401 `登录已失效`，admin 接口完全没带
   token 返回 401 `未登录`，非管理员 403 `没有权限, 仅管理员可操作`。
@@ -346,6 +346,26 @@ location = /__go_api {
 - `category/app/banner/link/version/about` 的生成表 `ActionSpec.Admin` 原为 false，已改为 true
   （OpenAPI 生成遗漏；`openapi/` 文件未改）。
 
+## 软件评论（comments）
+
+实现 4 个 action：`comments`（公开分页）、`comment_add` / `comment_delete`（登录）、
+`comment_admin_list`（管理员审核）。
+
+- **一条 / 人 / app**：`app_comments.uk_app_user(app_id, user_id)` 唯一键 + `INSERT .. ON DUPLICATE KEY UPDATE`
+  实现 UPSERT。**这是原设计 DDL 之外补的唯一键**：只靠 `idx_app`/`idx_user` 并发提交会写出重复行。
+- 编辑评论会覆盖 content/rating、取消软删除，并刷新 `created_at`；`created_at` 因此是
+  「最后一次提交时间」，同时是 60 秒限频的判据（`NOW() - INTERVAL 60 SECOND`，按 user_id，跨 app）。
+  超限 `HTTP 429 + code 429`。
+- `comments`：`{list,total,avg_rating,my_comment}`；`avg_rating` 只统计 rating 非空且未删除的评论
+  （SQL `ROUND(AVG,1)`，没有评分时 0）；`my_comment` 未登录为 `null`。
+  `nickname` 回退 username，用户/软件行被删时是空串（LEFT JOIN），不报错。
+- `comment_add` 校验顺序：`app_id` → 软件存在 → content 非空/≤1000（去首尾空白）→ rating 1-5 →
+  限频。**不做敏感词过滤**（没有词库）。成功返回 `{id}`。
+- `comment_delete`：本人或管理员；软删除；未登录 401、他人评论 403、不存在 400，成功 `data=null`。
+- `comment_admin_list`：含已删除行（`is_deleted`），返回 `app_name`，支持 `app_id` / `keyword`
+  （content、nickname、username）；page_size 上限 100。
+- 未做：图片评论、回复嵌套、点赞、举报。
+
 ## 播放器 / UC 域（B12）
 
 **player_query 的 SSRF 防护**（`internal/safehttp`）：
@@ -400,6 +420,9 @@ Cookie。`uc_cookie_set` 即使 `verified=false` 也保存 Cookie，这是 PHP �
 `internal/migrate/migrations/0001_init.up.sql` 合并了 `schema.sql` 与全部
 `tools/install_*.php` 的最终结构，共 28 张表；`.down.sql` 逆序删除这 28 张表。
 
+`0003_app_comments.{up,down}.sql` 只新增 `app_comments` 一张表（`CREATE TABLE IF NOT EXISTS`，
+可重复执行），不动任何已有对象与数据；down 会删掉该表（含评论数据），只用于回滚。
+
 `0002_align_production.{up,down}.sql` 用于把**已经跑了很多年的旧库**补到 baseline：
 up 只做 `CREATE TABLE IF NOT EXISTS` 与 `ALTER .. ADD .. IF NOT EXISTS`，可重复执行；
 执行前后各拍一次 `information_schema` 快照，把本次真正新增的对象记进
@@ -409,7 +432,8 @@ up 只做 `CREATE TABLE IF NOT EXISTS` 与 `ALTER .. ADD .. IF NOT EXISTS`，可
 
 `internal/migrate` 只做**文件加载与语句切分**，没有在启动时连库执行：
 
-- `migrate.Load()` 读取 `0001_init.{up,down}.sql`；
+- `migrate.Load()` 读取 `0001_init` / `0002_align_production` / `0003_app_comments` 的
+  `{up,down}.sql`；
 - `migrate.Statements(sql)` 切分语句（处理引号和 `--` 注释）；
 - `migrate.SchemaMigrationsDDL` 是版本表 DDL
   （`version/dirty/applied_at`，golang-migrate 风格）。

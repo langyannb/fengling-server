@@ -36,6 +36,8 @@ type Memory struct {
 	nextHarm        int64
 	crashReports    []CrashReport
 	harmReports     []memoryHarm
+	nextComment     int64
+	comments        []memoryComment
 	playerCache     map[string]*PlayerCache
 
 	// profile / social relations (read-only fixtures)

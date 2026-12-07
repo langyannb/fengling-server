@@ -21,7 +21,7 @@ const (
 // the {code,msg} envelope; a nil return requires having called c.OK.
 type HandlerFunc func(*Ctx) error
 
-// ActionSpec is the generated metadata for one of the 136 operations.
+// ActionSpec is the generated metadata for one of the 140 operations.
 type ActionSpec struct {
 	Name  string
 	Auth  AuthMode

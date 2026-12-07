@@ -96,8 +96,8 @@ func TestRegistryCoversContract(t *testing.T) {
 	authhandler.Register(reg, nil)
 	realtime.Register(reg, "ws://test/ws")
 	impl, total := reg.Stats()
-	if total != 136 {
-		t.Fatalf("registered %d actions, OpenAPI has 136", total)
+	if total != 140 {
+		t.Fatalf("registered %d actions, OpenAPI has 140", total)
 	}
 	if impl != 8 {
 		t.Fatalf("implemented %d actions, want 8 (7 auth + stream)", impl)

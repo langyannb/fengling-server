@@ -10,8 +10,8 @@ func TestLoadBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(migs) != 2 {
-		t.Fatalf("loaded %d migrations, want 2", len(migs))
+	if len(migs) != 3 {
+		t.Fatalf("loaded %d migrations, want 3", len(migs))
 	}
 	m := migs[0]
 	if m.Version != 1 || m.Name != "init" {
@@ -47,6 +47,21 @@ func TestLoadBaseline(t *testing.T) {
 	}
 	if got := len(Statements(align.UpSQL)); got < 280 {
 		t.Fatalf("align up statements = %d, want the full baseline surface", got)
+	}
+
+	comments := migs[2]
+	if comments.Version != 3 || comments.Name != "app_comments" {
+		t.Fatalf("migration = %04d %s", comments.Version, comments.Name)
+	}
+	if got := len(Statements(comments.UpSQL)); got != 1 ||
+		!strings.Contains(comments.UpSQL, "CREATE TABLE IF NOT EXISTS `app_comments`") {
+		t.Fatalf("0003 up must be exactly one additive CREATE TABLE, got %d statements", got)
+	}
+	if !strings.Contains(comments.UpSQL, "uk_app_user") {
+		t.Fatal("0003 up must keep the (app_id, user_id) unique key")
+	}
+	if got := Statements(comments.DownSQL); len(got) != 1 || !strings.Contains(got[0], "DROP TABLE IF EXISTS `app_comments`") {
+		t.Fatalf("0003 down = %#v", got)
 	}
 }
 

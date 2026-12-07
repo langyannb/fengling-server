@@ -125,8 +125,8 @@ func TestSocialRegistry(t *testing.T) {
 	reg := httpapi.NewRegistry()
 	socialhandler.Register(reg, st, nil, "")
 	impl, total := reg.Stats()
-	if total != 136 || impl != 15 {
-		t.Fatalf("impl/total = %d/%d, want 15/136", impl, total)
+	if total != 140 || impl != 15 {
+		t.Fatalf("impl/total = %d/%d, want 15/140", impl, total)
 	}
 }
 
