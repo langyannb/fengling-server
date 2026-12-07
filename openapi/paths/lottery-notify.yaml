@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 抽奖与通知（客户端）
+  version: '1.0.0'
+paths:
+  /api.php/lottery_info:
+    get:
+      operationId: lottery_info
+      tags: [抽奖通知]
+      summary: 抽奖页全量信息
+      description: |
+        成功 data = LotteryInfo。show_prizes=0 时 prizes 为空数组；无库存奖项也不会出现。
+        `my_today_left`/`my_week_left`/`daily_total_left` 为 -1 表示不限。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 抽奖信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/lottery.yaml#/components/schemas/LotteryInfo'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/lottery_draw:
+    post:
+      operationId: lottery_draw
+      tags: [抽奖通知]
+      summary: 抽一次奖
+      description: |
+        校验顺序：开关 → 日期范围 → 开放时段 → 冷却 → 全站每日总量 → 每人每日 → 每人每周 → 每人总量 → 卡密池。
+        中奖后若配置 notify_winner=1，会写入一条 type=lottery 的通知（内容是卡密）。
+        成功 data = `{draw_id, prize_id, prize_name, card_type, code, left, my_today_left, my_week_left, daily_total_left, cooldown_seconds, cooldown_left}`。
+        错误(400/code 1)：`抽奖活动已关闭`、`抽奖活动还没开始`、`抽奖活动已经结束`、
+        `现在不在抽奖时间内, 下次开放: ...`、`抽得太快啦, 请 N 秒后再试`、
+        `今天的奖品已经发完了, 明天再来`、`今天的抽奖次数已用完, 明天再来`、
+        `本周的抽奖次数已用完, 下周再来`、`你的抽奖次数已用完`、以及配置的 empty_text（默认 `奖品已抽完, 请稍后再来`）。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 中奖结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required:
+                          - draw_id
+                          - prize_id
+                          - prize_name
+                          - card_type
+                          - code
+                          - left
+                          - my_today_left
+                          - my_week_left
+                          - daily_total_left
+                          - cooldown_seconds
+                          - cooldown_left
+                        properties:
+                          draw_id:
+                            type: integer
+                          prize_id:
+                            type: integer
+                          prize_name:
+                            type: string
+                          card_type:
+                            type: string
+                          code:
+                            type: string
+                          left:
+                            type: integer
+                          my_today_left:
+                            type: integer
+                          my_week_left:
+                            type: integer
+                          daily_total_left:
+                            type: integer
+                          cooldown_seconds:
+                            type: integer
+                          cooldown_left:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/lottery_records:
+    get:
+      operationId: lottery_records
+      tags: [抽奖通知]
+      summary: 我的中奖记录（分页）
+      description: |
+        id DESC，page_size 1–50。成功 data = `{list: LotteryRecord[], total, page, page_size}`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+      responses:
+        '200':
+          description: 中奖记录
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/lottery.yaml#/components/schemas/LotteryRecord'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/notifications:
+    get:
+      operationId: notifications
+      tags: [抽奖通知]
+      summary: 我的通知（分页）
+      description: |
+        id DESC，page_size 1–50。unread_only=1 只返回未读。
+        成功 data = `{list: Notification[], total, unread, unread_by_type, page, page_size}`；
+        `total` 受 unread_only 影响，`unread` 始终是全站未读总数；
+        `unread_by_type` 是 `{type: 未读数}` 对象（只含未读的类型）。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+        - name: unread_only
+          in: query
+          schema: {type: integer, enum: [0, 1], default: 0}
+      responses:
+        '200':
+          description: 通知分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, unread, unread_by_type, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/Notification'
+                          total:
+                            type: integer
+                          unread:
+                            type: integer
+                          unread_by_type:
+                            type: object
+                            additionalProperties:
+                              type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/notification_read:
+    post:
+      operationId: notification_read
+      tags: [抽奖通知]
+      summary: 标记通知已读（单条或全部）
+      description: |
+        all=1 时清空全部未读；否则必须给 id。成功 data = `{ok:true, unread}`（剩余未读数）。
+        错误(400)：`参数错误`（既没 all=1 也没 id）。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                all:
+                  type: integer
+                  enum: [0, 1]
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已读结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, unread]
+                        properties:
+                          ok:
+                            type: boolean
+                          unread:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/notification_delete:
+    post:
+      operationId: notification_delete
+      tags: [抽奖通知]
+      summary: 删除一条通知
+      description: |
+        只能删自己的（WHERE id=? AND user_id=?）；不存在也返回成功。
+        成功 data = `{ok:true}`。错误(400)：`参数错误`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok]
+                        properties:
+                          ok:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

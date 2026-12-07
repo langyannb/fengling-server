@@ -1,0 +1,337 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 资料与私聊
+  version: '1.0.0'
+paths:
+  /api.php/user_profile:
+    get:
+      operationId: user_profile
+      tags: [资料私聊]
+      summary: 用户主页（游客可看，登录后附带关系/禁言状态）
+      description: |
+        匿名可调用；带 token 时填充 is_me/can_chat/conv_id/same_groups。
+        group_id 只影响 muted/mute_left/mute_reason（0 = 看全站禁言）。
+        成功 data = UserProfile。错误(400/code 1)：`参数错误`（user_id<=0）、`用户不存在`。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: group_id
+          in: query
+          schema: {type: integer, default: 0}
+      responses:
+        '200':
+          description: 用户主页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/user.yaml#/components/schemas/UserProfile'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/pm_conversations:
+    get:
+      operationId: pm_conversations
+      tags: [资料私聊]
+      summary: 我的私聊会话列表
+      description: |
+        固定最多 200 条（无分页参数），按 last_message_id DESC, id DESC。
+        成功 data = `{list: PmConversation[], total_unread}`。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total_unread]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/PmConversation'
+                          total_unread:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/pm_messages:
+    get:
+      operationId: pm_messages
+      tags: [资料私聊]
+      summary: 私聊消息（游标分页）
+      description: |
+        用 conv_id，或用 user_id（服务端找已有会话，**不创建**）。
+        两个都没给/都无效时**不是错误**：HTTP 200，data = `{conv_id:0, other:null, list:[], has_more_before:0, unread:0, first_unread_id:0, my_id}`。
+        游标语义：
+        - `before_id`：取更早的 limit 条，返回按 id ASC。
+        - `after_id`：取更新的 limit 条，返回按 id ASC。
+        - `around_id`：**只取 id <= around_id 的最近 limit 条**（含目标本身，返回 ASC），
+          不包含目标之后的消息；与 social_messages 的 around 语义不同。
+        - 都没给：取最新 limit 条，返回 ASC。
+        错误(400/code 1)：`会话不存在`（会话不属于我或不存在）。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: conv_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: user_id
+          in: query
+          schema: {type: integer, default: 0}
+          description: conv_id 为 0 时用于查找已有会话。
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 30}
+        - name: before_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: after_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: around_id
+          in: query
+          schema: {type: integer, default: 0}
+      responses:
+        '200':
+          description: 消息列表（可能为空会话）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [conv_id, other, list, has_more_before, unread, first_unread_id, my_id]
+                        properties:
+                          conv_id:
+                            type: integer
+                          other:
+                            oneOf:
+                              - $ref: '../components/schemas/social.yaml#/components/schemas/PmOther'
+                              - type: 'null'
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/PmMessage'
+                          has_more_before:
+                            type: integer
+                            enum: [0, 1]
+                          unread:
+                            type: integer
+                          first_unread_id:
+                            type: integer
+                          my_id:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/pm_send:
+    post:
+      operationId: pm_send
+      tags: [资料私聊]
+      summary: 发私聊（文字/图片/视频）
+      description: |
+        to_user 或 conv_id 至少一个。图片/视频地址必须以前缀 `https://fengling.cn-nb2.rains3.com/chat/` 开头。
+        同一 from_user+client_msg_id 已落库时直接返回旧消息（幂等）。
+        发送成功后服务端用 notify_merge 给对方推私聊通知。
+        成功 data = `{id, conv_id, created_at}`（created_at 为服务端 date('Y-m-d H:i:s')）。
+        错误：HTTP 403/code 403 `你已被封禁`、`你已被禁言...`；
+        HTTP 400/code 1 `client_msg_id 过长`、`会话不存在`、`参数错误`、`不能给自己发私聊`、
+        `对方不存在或已被封禁`、`图片地址不合法`、`视频地址不合法`、`视频消息功能未开启`、
+        `服务端未完成视频迁移, 请联系管理员`、`消息内容不能为空`、`消息不能超过 500 个字`、
+        `会话创建失败, 请稍后重试`、`发送太快了, 请稍后再试`（2 秒内重复）。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to_user:
+                  type: integer
+                  description: 目标用户 id；与 conv_id 二选一。
+                conv_id:
+                  type: integer
+                client_msg_id:
+                  type: string
+                  maxLength: 64
+                content:
+                  type: string
+                  maxLength: 500
+                image:
+                  type: string
+                image_w:
+                  type: integer
+                  default: 0
+                image_h:
+                  type: integer
+                  default: 0
+                video:
+                  type: string
+                  description: 视频消息关闭时禁止。
+                video_w:
+                  type: integer
+                video_h:
+                  type: integer
+                video_duration:
+                  type: integer
+                  description: 秒，<= 3600。
+                video_size:
+                  type: integer
+                  description: 字节。
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id, conv_id, created_at]
+                        properties:
+                          id:
+                            type: integer
+                          conv_id:
+                            type: integer
+                          created_at:
+                            type: string
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/pm_read:
+    post:
+      operationId: pm_read
+      tags: [资料私聊]
+      summary: 标记私聊已读
+      description: |
+        last_id 省略/<=0 时取该会话最新消息 id。只会前进（GREATEST），不会回退。
+        成功 data = `{ok:true, conv_id, last_read_id}`。
+        错误(400/code 1)：`参数错误`、`会话不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conv_id]
+              properties:
+                conv_id:
+                  type: integer
+                last_id:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: 已读位置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, conv_id, last_read_id]
+                        properties:
+                          ok:
+                            type: boolean
+                          conv_id:
+                            type: integer
+                          last_read_id:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/pm_recall:
+    post:
+      operationId: pm_recall
+      tags: [资料私聊]
+      summary: 撤回私聊消息
+      description: |
+        管理员可撤回任意消息；普通用户只能撤回自己 5 分钟内的消息。
+        成功 data = `{ok:true}`。
+        错误：HTTP 400/code 1 `消息不存在`、`消息已经撤回了`、`只能撤回 5 分钟内的消息`；
+        HTTP 403/code 403 `没有权限撤回这条消息`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已撤回
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok]
+                        properties:
+                          ok:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

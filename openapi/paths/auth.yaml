@@ -1,0 +1,670 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 认证账号
+  version: '1.0.0'
+paths:
+  /api.php/login:
+    post:
+      operationId: login
+      tags: [认证账号]
+      summary: 用户名/邮箱 + 密码登录
+      description: |
+        成功 data = `{token, user}`。token 是 64 位 hex，不是 JWT；每次登录新建 sessions 行并覆盖 users.token。
+        错误(HTTP 400/code 1)：`用户名和密码不能为空`、`用户名或密码错误`；
+        HTTP 403/code 403：`账号已被封禁, 请联系管理员`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  description: 用户名或邮箱（服务端用 username 或 email 匹配）。
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [token, user]
+                        properties:
+                          token:
+                            type: string
+                          user:
+                            $ref: '../components/schemas/user.yaml#/components/schemas/User'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/send_code:
+    post:
+      operationId: send_code
+      tags: [认证账号]
+      summary: 发送邮箱验证码（注册/找回密码）
+      description: |
+        匿名。必须先取图形验证码（captcha）并提交 captcha_token+captcha_code。
+        成功后 data = `{expires_in: 300}`。
+        错误(400/code 1)：`图形验证码错误或已过期`、`邮箱格式不正确`、`该邮箱已被注册`、
+        `该邮箱尚未注册`、`发送太频繁, 请 60 秒后再试`、`今日发送次数已达上限`、
+        `操作过于频繁, 请稍后再试`、`邮件发送失败, 请稍后重试`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, captcha_token, captcha_code]
+              properties:
+                email:
+                  type: string
+                purpose:
+                  type: string
+                  enum: [register, reset]
+                  default: register
+                captcha_token:
+                  type: string
+                captcha_code:
+                  type: string
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [expires_in]
+                        properties:
+                          expires_in:
+                            type: integer
+                            const: 300
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/register:
+    post:
+      operationId: register
+      tags: [认证账号]
+      summary: 邮箱验证码注册（注册即登录）
+      description: |
+        nickname 为空时用 username。成功后 data = `{token, user}`，并推送一条欢迎通知。
+        错误(400/code 1)：`用户名只能包含字母数字下划线(3-20位)`、`密码至少 6 位`、
+        `邮箱格式不正确`、`昵称不能超过 20 个字`、`用户名已存在`、`该邮箱已被注册`、
+        `验证码错误或已过期`、`验证码错误次数过多, 请重新获取`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, email, code]
+              properties:
+                username:
+                  type: string
+                  description: 3–20 位字母/数字/下划线。
+                password:
+                  type: string
+                  minLength: 6
+                nickname:
+                  type: string
+                  description: 可选，<= 20 字；空则用 username。
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  description: 6 位邮箱验证码。
+      responses:
+        '200':
+          description: 注册并登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [token, user]
+                        properties:
+                          token:
+                            type: string
+                          user:
+                            $ref: '../components/schemas/user.yaml#/components/schemas/User'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/reset_password:
+    post:
+      operationId: reset_password
+      tags: [认证账号]
+      summary: 用邮箱验证码重置密码（无需登录）
+      description: |
+        匿名。先用 `send_code?purpose=reset` 取验证码（5 分钟内有效、一次性、6 位）。
+        成功后 data = null；该用户的全部 sessions 被删除、`users.token` 置空，
+        即改密后所有设备都要重新登录。验证码标记已用与改密在同一事务里，失败回滚后
+        同一验证码仍可重试。
+        同一邮箱 10 分钟内验证码错误累计 5 次后锁定，需重新获取验证码。
+        错误(400/code 1)：`邮箱格式不正确`、`密码至少 6 位`、`该邮箱尚未注册`、
+        `验证码错误次数过多, 请重新获取`、`验证码错误或已过期`。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, new_password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  description: 6 位邮箱验证码。
+                new_password:
+                  type: string
+                  minLength: 6
+      responses:
+        '200':
+          description: 重置成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: 'null'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/user_me:
+    get:
+      operationId: user_me
+      tags: [认证账号]
+      summary: 我的账号
+      description: '成功 data = User。错误(401)：`未登录` 或 `登录已失效`。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/user.yaml#/components/schemas/User'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/user_update:
+    post:
+      operationId: user_update
+      tags: [认证账号]
+      summary: 修改昵称/简介/头像 URL
+      description: |
+        只更新显式提交的字段（has_param 判断），至少提交一个。
+        成功 data = 更新后的 User。
+        错误(400/code 1)：`昵称不能为空`、`昵称不能超过 20 个字`、`简介不能超过 100 个字`、
+        `头像地址不合法`（必须以 http:// 或 https:// 开头）、`没有需要更新的内容`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nickname:
+                  type: string
+                  maxLength: 20
+                bio:
+                  type: string
+                  maxLength: 100
+                avatar:
+                  type: string
+                  description: 必须 http(s):// 开头；空串表示清空。
+      responses:
+        '200':
+          description: 更新后的用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/user.yaml#/components/schemas/User'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/user_avatar:
+    post:
+      operationId: user_avatar
+      tags: [认证账号]
+      summary: 上传头像（multipart）
+      description: |
+        表单字段名必须是 `file`，multipart/form-data；服务端压到 512 宽后传对象存储。
+        成功 data = `{url}`。
+        错误(400/code 1)：`未收到文件`、`头像不能超过 10MB`、`读取文件失败`、
+        `这不是一张有效的图片`、`只支持 jpg / png / gif / webp 图片`、`上传失败, 请稍后重试`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [url]
+                        properties:
+                          url:
+                            type: string
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/user_password:
+    post:
+      operationId: user_password
+      tags: [认证账号]
+      summary: 修改密码（校验原密码）
+      description: |
+        成功 data = null。
+        错误(400/code 1)：`密码至少 6 位`、`原密码不正确`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password:
+                  type: string
+                new_password:
+                  type: string
+                  minLength: 6
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: 'null'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/captcha:
+    get:
+      operationId: captcha
+      tags: [认证账号]
+      summary: 图形验证码（无需登录）
+      description: |
+        成功 data = `{token, image, expires_in:180}`；image 是 `data:image/png;base64,...`，可直接放进 img。
+        另有独立入口 `captcha.php` 返回同样结构（图片更大，560x200）。
+      security: []
+      responses:
+        '200':
+          description: 验证码
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [token, image, expires_in]
+                        properties:
+                          token:
+                            type: string
+                          image:
+                            type: string
+                            description: '`data:image/png;base64,<...>`'
+                          expires_in:
+                            type: integer
+                            const: 180
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/email_verify_send:
+    post:
+      operationId: email_verify_send
+      tags: [认证账号]
+      summary: 给当前账号发送邮箱验证码
+      description: |
+        email 省略时用当前账号的 email。成功 data = `{ok:true, email, expires_in:300}`。
+        错误(400/code 1)：`图形验证码错误或已过期`、`邮箱格式不正确`、`该邮箱已被其他账号使用`、
+        `发送太频繁, 请 60 秒后再试`、`操作过于频繁, 请稍后再试`、`邮件发送失败, 请稍后重试`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [captcha_token, captcha_code]
+              properties:
+                email:
+                  type: string
+                  description: 可选；默认当前账号邮箱。
+                captcha_token:
+                  type: string
+                captcha_code:
+                  type: string
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, email, expires_in]
+                        properties:
+                          ok:
+                            type: boolean
+                            const: true
+                          email:
+                            type: string
+                          expires_in:
+                            type: integer
+                            const: 300
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/email_verify:
+    post:
+      operationId: email_verify
+      tags: [认证账号]
+      summary: 提交邮箱验证码，绑定邮箱
+      description: |
+        成功 data = `{user: User}`，并推送一条“邮箱验证成功”通知。
+        错误(400/code 1)：`邮箱格式不正确`、`请输入验证码`、`验证码错误或已过期`、
+        `验证码错误次数过多, 请重新获取`、`该邮箱已被其他账号使用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+      responses:
+        '200':
+          description: 绑定成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [user]
+                        properties:
+                          user:
+                            $ref: '../components/schemas/user.yaml#/components/schemas/User'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_users:
+    get:
+      operationId: admin_users
+      tags: [认证账号, 后台]
+      summary: 后台用户列表
+      description: |
+        成功 data = `{list: AdminUser[], total, page, page_size}`，按 id ASC。
+        page_size 上限 100。keyword 同时匹配 username/nickname/email/tags。
+        错误(401/403)：require_admin 的 `未登录`/`登录已失效`/`没有权限, 仅管理员可操作`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: role
+          in: query
+          schema: {type: string, enum: [user, admin]}
+        - name: is_active
+          in: query
+          schema: {type: string, enum: ['0', '1']}
+      responses:
+        '200':
+          description: 用户分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/user.yaml#/components/schemas/AdminUser'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_user_save:
+    post:
+      operationId: admin_user_save
+      tags: [认证账号, 后台]
+      summary: 新建/更新用户
+      description: |
+        id=0 时新建（username 与 password 必填，长度 >=6）；id>0 时只改显式提交的字段，
+        未提交的 username/nickname/email/bio/role/is_active 沿用原值。
+        成功 data = User（不含抽奖字段）。
+        错误(400/code 1)：`用户名只能包含字母数字下划线(3-20位)`、`邮箱格式不正确`、
+        `昵称不能超过 20 个字`、`简介不能超过 100 个字`、`用户名已存在`、`该邮箱已被注册`、
+        `用户不存在`、`不能修改自己的角色, 也不能禁用自己的账号`、`密码至少 6 位`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  default: 0
+                username:
+                  type: string
+                password:
+                  type: string
+                nickname:
+                  type: string
+                email:
+                  type: string
+                bio:
+                  type: string
+                role:
+                  type: string
+                  enum: [user, admin]
+                  default: user
+                is_active:
+                  type: integer
+                  enum: [0, 1]
+                  default: 1
+      responses:
+        '200':
+          description: 保存后的用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/user.yaml#/components/schemas/User'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_user_delete:
+    post:
+      operationId: admin_user_delete
+      tags: [认证账号, 后台]
+      summary: 删除用户
+      description: |
+        成功 data = null。错误(400/code 1)：`参数错误`、`不能删除自己的账号`、`用户不存在`、
+        `至少保留一个管理员`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已删除，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: 'null'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

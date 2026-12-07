@@ -1,0 +1,275 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — UC 网盘
+  version: '1.0.0'
+paths:
+  /api.php/uc_status:
+    get:
+      operationId: uc_status
+      tags: [UC]
+      summary: UC 登录状态（管理员）
+      description: |
+        成功 data = UcStatus。未登录只有 `{logged_in:false}`。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 登录状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/UcStatus'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/uc_qr_create:
+    post:
+      operationId: uc_qr_create
+      tags: [UC]
+      summary: 获取 UC 扫码登录二维码（管理员）
+      description: |
+        成功 data = `{token, qr_url, expires_in}`。
+        错误：HTTP 502/code 502 `UC 登录接口无响应 (HTTP <code>)`、`获取二维码失败：<msg>`、`二维码 token 为空`。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 二维码信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/UcQrCreate'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+        '502':
+          $ref: '../components/envelope.yaml#/components/responses/BadGateway'
+  /api.php/uc_qr_poll:
+    post:
+      operationId: uc_qr_poll
+      tags: [UC]
+      summary: 轮询 UC 扫码状态（管理员）
+      description: |
+        成功 data = `{state: waiting|scanned|ok, uc_status?, msg?, nickname?}`。
+        state=ok 时服务端已换取并保存 Cookie。
+        错误：HTTP 400/code 400 `缺少 token`；HTTP 502/code 502 `轮询接口无响应 (HTTP <code>)`、`换取 Cookie 失败，请重试`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '200':
+          description: 扫码状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/UcQrPoll'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+        '502':
+          $ref: '../components/envelope.yaml#/components/responses/BadGateway'
+  /api.php/uc_cookie_set:
+    post:
+      operationId: uc_cookie_set
+      tags: [UC]
+      summary: 手动提交 UC Cookie（管理员）
+      description: |
+        成功 data = `{verified, nickname}`。**注意**：即使 verified=false（Cookie 验证失败），
+        服务端仍会保存这份 Cookie；调用方必须自己看 verified。
+        错误：HTTP 400/code 400 `Cookie 为空`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cookie]
+              properties:
+                cookie: {type: string}
+      responses:
+        '200':
+          description: 验证结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/UcCookieSet'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/uc_logout:
+    post:
+      operationId: uc_logout
+      tags: [UC]
+      summary: 退出 UC 登录（管理员）
+      description: '删除 uc_auth.php。成功 data = null。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 成功，data 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: {type: 'null'}
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/uc_resolve:
+    post:
+      operationId: uc_resolve
+      tags: [UC]
+      summary: 解析 UC 分享链接（管理员）
+      description: |
+        成功 data = UcResolve：`{share_key, stoken, files: UcFile[], suggest}`；
+        files 顶层最多 100 项；子目录会展开一层，累计到约 60 项后停止（展开项带 parent）。
+        错误：HTTP 401/code 401 `UC 账号未登录，请先在后台扫码登录`；
+        HTTP 400/code 400 `无法识别 UC 分享链接`、`提取码不正确或需要提取码`；
+        HTTP 502/code 502 `UC 接口无响应 (HTTP <code>)`、`解析失败：<msg>`、`未取到 stoken`、`列表获取失败：<msg>`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  description: 分享链接或 8 位以上 share key。
+                pwd:
+                  type: string
+                  description: 提取码，可为空。
+      responses:
+        '200':
+          description: 解析结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/UcResolve'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+        '502':
+          $ref: '../components/envelope.yaml#/components/responses/BadGateway'
+  /api.php/uc_import:
+    post:
+      operationId: uc_import
+      tags: [UC]
+      summary: 从 UC 分享导入图片/APK（管理员）
+      description: |
+        先 resolve，再下载并上传到对象存储；kind=images/all 最多导入 15 张截图，
+        kind=apk/all 选最大的 .apk 解析（图标<=512 宽上传）。
+        成功 data = UcImport：`{images: string[], apk: object|null, errors: string[]}`；
+        单个文件失败只进 errors，不整体失败。
+        错误：HTTP 401/code 401 `UC 账号未登录，请先扫码登录`；
+        HTTP 400/code 400 / 502（来自 resolve 的失败，401 映射为 401，其余多映射 502）。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: {type: string}
+                pwd: {type: string}
+                kind:
+                  type: string
+                  enum: [all, images, apk]
+                  default: all
+      responses:
+        '200':
+          description: 导入结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/misc.yaml#/components/schemas/UcImport'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+        '502':
+          $ref: '../components/envelope.yaml#/components/responses/BadGateway'

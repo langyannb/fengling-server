@@ -1,0 +1,480 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 PHP API
+  version: '1.0.0'
+  description: |
+    现有 PHP 后端（fengling-server/api.php，136 个 action）的接口契约，供 Go 后端重写与 Flutter 客户端 M1 使用。
+
+    **Path 与真实 URL 的映射**：本文件里每个 path 形如 `/api.php/<action>`，只是逻辑标识；
+    真实请求是 `<server>/api.php?action=<action>`（action 即 path 最后一段）。
+    OpenAPI 不允许在 path 里写 query，所以用这种一一对应的写法；客户端 SDK 生成后需在
+    请求拦截器里把 path 的 action 段搬到 query。
+
+    **HTTP 方法**：服务端不校验 method（param() 同时读 JSON body / POST / GET）。
+    本契约按客户端约定给方法：写操作 POST（JSON body），读操作 GET（query），
+    multipart 接口用 POST + multipart/form-data。GET 带参数、POST 走 query 在服务端也能工作，
+    但不要依赖。
+
+    **响应信封**：成功 `{"code":0,"msg":"","data":...}`（msg 通常为空串，不是 "ok"）；
+    失败 `{"code":<非0>,"msg":"<中文>"}` 且**没有 data**。HTTP 状态通常与 code 一致：
+    1→400、401→401、403→403、404→404、429→429、500→500、502→502。
+    PHP 致命错误例外：HTTP 500 + code=-1。
+
+    **鉴权**：`Authorization: Bearer <64位hex token>`，不是 JWT。
+    服务端还兼容 `?token=` / body `token`；SSE 用 query token。
+    admin_* 接口要求用户 role=admin。
+
+    **时间**：所有时间字段都是 MySQL DATETIME/TIMESTAMP 文本 `"YYYY-MM-DD HH:MM:SS"`，
+    不是 Unix 时间戳（唯一例外是 UcStatus.login_time）。
+
+    **类型未确定**：部分接口直接返回 SELECT * 原始行，PHP 未显式转换，JSON 里是 number 还是 string
+    取决于 PDO 驱动（本项目线上为 mysqlnd，通常是 number）。这些字段在 schema 里标为
+    `[integer, string]` 并注明“未确定”，详见 CONTRACT-NOTES.md。
+    本机没有 PHP/MySQL，schema.sql 未实际导入校验。
+servers:
+  - url: /
+    description: 部署相关；请求路径实际为 /api.php?action=<action>。线上当前端口 9845、无域名（nginx server_name _）。
+tags:
+  - name: 认证账号
+  - name: 玩家查询
+  - name: 资料私聊
+  - name: 社区
+  - name: 抽奖通知
+  - name: 后台群与消息
+  - name: 后台抽奖
+  - name: 后台私聊与标签
+  - name: 基础业务
+  - name: 内容
+  - name: UC
+  - name: 后台
+paths:
+  /api.php/login:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1login'
+  /api.php/send_code:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1send_code'
+  /api.php/register:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1register'
+  /api.php/reset_password:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1reset_password'
+  /api.php/user_me:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1user_me'
+  /api.php/user_update:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1user_update'
+  /api.php/user_avatar:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1user_avatar'
+  /api.php/user_password:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1user_password'
+  /api.php/captcha:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1captcha'
+  /api.php/email_verify_send:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1email_verify_send'
+  /api.php/email_verify:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1email_verify'
+  /api.php/admin_users:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1admin_users'
+  /api.php/admin_user_save:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1admin_user_save'
+  /api.php/admin_user_delete:
+    $ref: 'paths/auth.yaml#/paths/~1api.php~1admin_user_delete'
+  /api.php/player_query:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1player_query'
+  /api.php/player_report:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1player_report'
+  /api.php/admin_player_api_get:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1admin_player_api_get'
+  /api.php/admin_player_api_set:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1admin_player_api_set'
+  /api.php/admin_player_cache_set:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1admin_player_cache_set'
+  /api.php/admin_player_cache_delete:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1admin_player_cache_delete'
+  /api.php/admin_player_report_key_get:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1admin_player_report_key_get'
+  /api.php/admin_player_report_key_set:
+    $ref: 'paths/player.yaml#/paths/~1api.php~1admin_player_report_key_set'
+  /api.php/user_profile:
+    $ref: 'paths/profile-pm.yaml#/paths/~1api.php~1user_profile'
+  /api.php/pm_conversations:
+    $ref: 'paths/profile-pm.yaml#/paths/~1api.php~1pm_conversations'
+  /api.php/pm_messages:
+    $ref: 'paths/profile-pm.yaml#/paths/~1api.php~1pm_messages'
+  /api.php/pm_send:
+    $ref: 'paths/profile-pm.yaml#/paths/~1api.php~1pm_send'
+  /api.php/pm_read:
+    $ref: 'paths/profile-pm.yaml#/paths/~1api.php~1pm_read'
+  /api.php/pm_recall:
+    $ref: 'paths/profile-pm.yaml#/paths/~1api.php~1pm_recall'
+  /api.php/social_groups:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_groups'
+  /api.php/social_group:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group'
+  /api.php/social_messages:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_messages'
+  /api.php/social_read:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_read'
+  /api.php/social_image_upload:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_image_upload'
+  /api.php/video_config:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1video_config'
+  /api.php/social_video_upload:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_video_upload'
+  /api.php/social_send:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_send'
+  /api.php/stream:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1stream'
+  /api.php/social_recall:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_recall'
+  /api.php/social_group_notice_set:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group_notice_set'
+  /api.php/social_group_allmute_set:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group_allmute_set'
+  /api.php/social_group_join:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group_join'
+  /api.php/social_group_leave:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group_leave'
+  /api.php/social_group_images:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group_images'
+  /api.php/social_mute_set:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_mute_set'
+  /api.php/social_group_members:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1social_group_members'
+  /api.php/admin_user_mute:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1admin_user_mute'
+  /api.php/admin_user_unmute:
+    $ref: 'paths/community.yaml#/paths/~1api.php~1admin_user_unmute'
+  /api.php/lottery_info:
+    $ref: 'paths/lottery-notify.yaml#/paths/~1api.php~1lottery_info'
+  /api.php/lottery_draw:
+    $ref: 'paths/lottery-notify.yaml#/paths/~1api.php~1lottery_draw'
+  /api.php/lottery_records:
+    $ref: 'paths/lottery-notify.yaml#/paths/~1api.php~1lottery_records'
+  /api.php/notifications:
+    $ref: 'paths/lottery-notify.yaml#/paths/~1api.php~1notifications'
+  /api.php/notification_read:
+    $ref: 'paths/lottery-notify.yaml#/paths/~1api.php~1notification_read'
+  /api.php/notification_delete:
+    $ref: 'paths/lottery-notify.yaml#/paths/~1api.php~1notification_delete'
+  /api.php/admin_groups:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_groups'
+  /api.php/admin_group_save:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_group_save'
+  /api.php/admin_group_delete:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_group_delete'
+  /api.php/admin_group_members:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_group_members'
+  /api.php/admin_group_member_remove:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_group_member_remove'
+  /api.php/admin_social_messages:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_social_messages'
+  /api.php/admin_social_message_delete:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_social_message_delete'
+  /api.php/admin_notify_send:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_notify_send'
+  /api.php/admin_notification_list:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_notification_list'
+  /api.php/admin_notification_delete:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_notification_delete'
+  /api.php/admin_social_message_clear:
+    $ref: 'paths/admin-groups-messages.yaml#/paths/~1api.php~1admin_social_message_clear'
+  /api.php/admin_lottery_prizes:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_prizes'
+  /api.php/admin_lottery_prize_save:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_prize_save'
+  /api.php/admin_lottery_prize_delete:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_prize_delete'
+  /api.php/admin_lottery_codes:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_codes'
+  /api.php/admin_lottery_codes_import:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_codes_import'
+  /api.php/admin_lottery_codes_delete:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_codes_delete'
+  /api.php/admin_lottery_config_get:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_config_get'
+  /api.php/admin_lottery_config_set:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_config_set'
+  /api.php/admin_lottery_window_preview:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_window_preview'
+  /api.php/admin_lottery_draws:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_draws'
+  /api.php/admin_lottery_quota_set:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_quota_set'
+  /api.php/admin_lottery_quota_reset:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_quota_reset'
+  /api.php/admin_lottery_quota_reset_all:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_quota_reset_all'
+  /api.php/admin_lottery_activity_reset:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_activity_reset'
+  /api.php/admin_lottery_quota_all:
+    $ref: 'paths/admin-lottery.yaml#/paths/~1api.php~1admin_lottery_quota_all'
+  /api.php/admin_pm_conversations:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_pm_conversations'
+  /api.php/admin_pm_messages:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_pm_messages'
+  /api.php/admin_pm_message_delete:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_pm_message_delete'
+  /api.php/admin_pm_clear:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_pm_clear'
+  /api.php/admin_user_tags_set:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_user_tags_set'
+  /api.php/admin_tags:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_tags'
+  /api.php/admin_tag_preset_save:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_tag_preset_save'
+  /api.php/admin_tag_preset_delete:
+    $ref: 'paths/admin-pm-tags.yaml#/paths/~1api.php~1admin_tag_preset_delete'
+  /api.php/logout:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1logout'
+  /api.php/categories:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1categories'
+  /api.php/category_create:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1category_create'
+  /api.php/category_update:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1category_update'
+  /api.php/category_delete:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1category_delete'
+  /api.php/apps:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1apps'
+  /api.php/app_detail:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1app_detail'
+  /api.php/app_create:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1app_create'
+  /api.php/app_update:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1app_update'
+  /api.php/app_delete:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1app_delete'
+  /api.php/link_create:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1link_create'
+  /api.php/link_update:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1link_update'
+  /api.php/link_delete:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1link_delete'
+  /api.php/link_click:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1link_click'
+  /api.php/upload:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1upload'
+  /api.php/banners:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1banners'
+  /api.php/banner_create:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1banner_create'
+  /api.php/banner_update:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1banner_update'
+  /api.php/banner_delete:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1banner_delete'
+  /api.php/stats:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1stats'
+  /api.php/upload_apk:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1upload_apk'
+  /api.php/version_update:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1version_update'
+  /api.php/about_config_get:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1about_config_get'
+  /api.php/about_config_set:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1about_config_set'
+  /api.php/version:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1version'
+  /api.php/admin_video_config_get:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1admin_video_config_get'
+  /api.php/admin_video_config_set:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1admin_video_config_set'
+  /api.php/admin_video_usage:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1admin_video_usage'
+  /api.php/admin_video_clean:
+    $ref: 'paths/base.yaml#/paths/~1api.php~1admin_video_clean'
+  /api.php/contributors:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1contributors'
+  /api.php/contributor_create:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1contributor_create'
+  /api.php/contributor_update:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1contributor_update'
+  /api.php/contributor_delete:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1contributor_delete'
+  /api.php/contributor_apps:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1contributor_apps'
+  /api.php/notice_get:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1notice_get'
+  /api.php/notice_set:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1notice_set'
+  /api.php/crash_report:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1crash_report'
+  /api.php/crash_reports:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1crash_reports'
+  /api.php/harm_report:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1harm_report'
+  /api.php/harm_reports:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1harm_reports'
+  /api.php/harm_report_delete:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1harm_report_delete'
+  /api.php/harm_report_status:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1harm_report_status'
+  /api.php/uc_status:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_status'
+  /api.php/uc_qr_create:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_qr_create'
+  /api.php/uc_qr_poll:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_qr_poll'
+  /api.php/uc_cookie_set:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_cookie_set'
+  /api.php/uc_logout:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_logout'
+  /api.php/uc_resolve:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_resolve'
+  /api.php/uc_import:
+    $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_import'
+components:
+  securitySchemes:
+    BearerAuth:
+      $ref: 'components/envelope.yaml#/components/securitySchemes/BearerAuth'
+    TokenQuery:
+      $ref: 'components/envelope.yaml#/components/securitySchemes/TokenQuery'
+    ReportKey:
+      $ref: 'components/envelope.yaml#/components/securitySchemes/ReportKey'
+  responses:
+    BadRequest:
+      $ref: 'components/envelope.yaml#/components/responses/BadRequest'
+    Unauthorized:
+      $ref: 'components/envelope.yaml#/components/responses/Unauthorized'
+    Forbidden:
+      $ref: 'components/envelope.yaml#/components/responses/Forbidden'
+    NotFound:
+      $ref: 'components/envelope.yaml#/components/responses/NotFound'
+    TooManyRequests:
+      $ref: 'components/envelope.yaml#/components/responses/TooManyRequests'
+    ServerError:
+      $ref: 'components/envelope.yaml#/components/responses/ServerError'
+    BadGateway:
+      $ref: 'components/envelope.yaml#/components/responses/BadGateway'
+  schemas:
+    Tags:
+      $ref: 'components/schemas/user.yaml#/components/schemas/Tags'
+    User:
+      $ref: 'components/schemas/user.yaml#/components/schemas/User'
+    AdminUser:
+      $ref: 'components/schemas/user.yaml#/components/schemas/AdminUser'
+    UserBrief:
+      $ref: 'components/schemas/user.yaml#/components/schemas/UserBrief'
+    UserProfile:
+      $ref: 'components/schemas/user.yaml#/components/schemas/UserProfile'
+    Category:
+      $ref: 'components/schemas/content.yaml#/components/schemas/Category'
+    AppBase:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AppBase'
+    App:
+      $ref: 'components/schemas/content.yaml#/components/schemas/App'
+    PanLink:
+      $ref: 'components/schemas/content.yaml#/components/schemas/PanLink'
+    PackItem:
+      $ref: 'components/schemas/content.yaml#/components/schemas/PackItem'
+    ParentPack:
+      $ref: 'components/schemas/content.yaml#/components/schemas/ParentPack'
+    AppDetail:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AppDetail'
+    Banner:
+      $ref: 'components/schemas/content.yaml#/components/schemas/Banner'
+    PublicContributor:
+      $ref: 'components/schemas/content.yaml#/components/schemas/PublicContributor'
+    ContributorAdmin:
+      $ref: 'components/schemas/content.yaml#/components/schemas/ContributorAdmin'
+    StatsTopLink:
+      $ref: 'components/schemas/content.yaml#/components/schemas/StatsTopLink'
+    StatsTopApp:
+      $ref: 'components/schemas/content.yaml#/components/schemas/StatsTopApp'
+    Stats:
+      $ref: 'components/schemas/content.yaml#/components/schemas/Stats'
+    AboutConfig:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AboutConfig'
+    VersionInfo:
+      $ref: 'components/schemas/content.yaml#/components/schemas/VersionInfo'
+    NoticeConfig:
+      $ref: 'components/schemas/content.yaml#/components/schemas/NoticeConfig'
+    SocialLastMessage:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SocialLastMessage'
+    SocialGroup:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SocialGroup'
+    SocialGroupAdmin:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SocialGroupAdmin'
+    SocialMessage:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SocialMessage'
+    SocialGroupMember:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SocialGroupMember'
+    AdminGroupMember:
+      $ref: 'components/schemas/social.yaml#/components/schemas/AdminGroupMember'
+    GroupImage:
+      $ref: 'components/schemas/social.yaml#/components/schemas/GroupImage'
+    PmMessage:
+      $ref: 'components/schemas/social.yaml#/components/schemas/PmMessage'
+    PmOther:
+      $ref: 'components/schemas/social.yaml#/components/schemas/PmOther'
+    PmConversation:
+      $ref: 'components/schemas/social.yaml#/components/schemas/PmConversation'
+    Notification:
+      $ref: 'components/schemas/social.yaml#/components/schemas/Notification'
+    AdminNotificationRow:
+      $ref: 'components/schemas/social.yaml#/components/schemas/AdminNotificationRow'
+    AdminPmConversation:
+      $ref: 'components/schemas/social.yaml#/components/schemas/AdminPmConversation'
+    AdminPmMessage:
+      $ref: 'components/schemas/social.yaml#/components/schemas/AdminPmMessage'
+    SsePmEvent:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SsePmEvent'
+    SseGroupEvent:
+      $ref: 'components/schemas/social.yaml#/components/schemas/SseGroupEvent'
+    LotteryPrizePublic:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/LotteryPrizePublic'
+    AdminLotteryPrize:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/AdminLotteryPrize'
+    LotteryRecord:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/LotteryRecord'
+    LotteryWindow:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/LotteryWindow'
+    LotteryConfig:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/LotteryConfig'
+    LotteryWindowState:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/LotteryWindowState'
+    LotteryInfo:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/LotteryInfo'
+    AdminLotteryCode:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/AdminLotteryCode'
+    AdminLotteryDraw:
+      $ref: 'components/schemas/lottery.yaml#/components/schemas/AdminLotteryDraw'
+    PlayerProfile:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/PlayerProfile'
+    CrashReport:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/CrashReport'
+    HarmReport:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/HarmReport'
+    VideoConfig:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/VideoConfig'
+    VideoUsage:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/VideoUsage'
+    VideoCleanResult:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/VideoCleanResult'
+    AdminVideoConfig:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/AdminVideoConfig'
+    AdminVideoConfigSet:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/AdminVideoConfigSet'
+    AdminVideoUsage:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/AdminVideoUsage'
+    AdminVideoClean:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/AdminVideoClean'
+    UcStatus:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcStatus'
+    UcQrCreate:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcQrCreate'
+    UcQrPoll:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcQrPoll'
+    UcCookieSet:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcCookieSet'
+    UcFile:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcFile'
+    UcSuggest:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcSuggest'
+    UcResolve:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcResolve'
+    UcImport:
+      $ref: 'components/schemas/misc.yaml#/components/schemas/UcImport'
+    ApiOk:
+      $ref: 'components/envelope.yaml#/components/schemas/ApiOk'
+    ApiError:
+      $ref: 'components/envelope.yaml#/components/schemas/ApiError'
+    EmptyData:
+      $ref: 'components/envelope.yaml#/components/schemas/EmptyData'

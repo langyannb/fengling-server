@@ -1,0 +1,364 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 抽奖结构（被 paths 文件 $ref）
+  version: '1.0.0'
+components:
+  schemas:
+    LotteryPrizePublic:
+      type: object
+      description: 客户端可见奖项（仅 is_active=1 且库存 > 0）。
+      required: [id, name, card_type, left, weight]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        card_type:
+          type: string
+        left:
+          type: integer
+          description: 未使用卡密数量。
+        weight:
+          type: integer
+          description: 原始 weight <= 0 时展示为 100。
+    AdminLotteryPrize:
+      type: object
+      description: 后台奖项列表项（含库存统计）。
+      required: [id, name, card_type, description, sort_order, weight, is_active, total, used, left, created_at]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        card_type:
+          type: string
+        description:
+          type: string
+        sort_order:
+          type: integer
+        weight:
+          type: integer
+        is_active:
+          type: integer
+          enum: [0, 1]
+        total:
+          type: integer
+          description: 该奖项卡密总数。
+        used:
+          type: integer
+          description: 已发放（user_id > 0）数量。
+        left:
+          type: integer
+          description: total - used。
+        created_at:
+          type: string
+    LotteryRecord:
+      type: object
+      required: [id, prize_id, prize_name, card_type, code, created_at]
+      properties:
+        id:
+          type: integer
+          description: lottery_draws.id（不是卡密 id）。
+        prize_id:
+          type: integer
+        prize_name:
+          type: string
+          description: 奖项被删时可能为空串（LEFT JOIN）。
+        card_type:
+          type: string
+        code:
+          type: string
+          description: 卡密明文。
+        created_at:
+          type: string
+    LotteryWindow:
+      type: object
+      description: 开放时段配置项。
+      required: [start, end, days]
+      properties:
+        start:
+          type: string
+          description: 'HH:MM（已规范为两位）。'
+        end:
+          type: string
+          description: 'HH:MM；可小于 start 表示跨零点。'
+        days:
+          type: array
+          description: '1=周一 … 7=周日；空数组 = 每天。'
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+    LotteryConfig:
+      type: object
+      description: |
+        `settings.lottery_config` 读取并归一化后的完整配置。
+        `admin_lottery_config_get` 的 data 就是本结构（**不是** `{config: ...}`）；
+        `admin_lottery_config_set` 成功后也返回本结构。
+      required:
+        - enabled
+        - title
+        - content
+        - success_text
+        - empty_text
+        - per_user_limit
+        - daily_limit
+        - week_limit
+        - daily_reset_time
+        - cooldown_seconds
+        - daily_total_limit
+        - windows_enabled
+        - windows
+        - start_date
+        - end_date
+        - show_prizes
+        - show_stock
+        - notify_winner
+      properties:
+        enabled:
+          type: integer
+          enum: [0, 1]
+        title:
+          type: string
+        content:
+          type: string
+        success_text:
+          type: string
+        empty_text:
+          type: string
+        per_user_limit:
+          type: integer
+          description: |
+            每人总次数。**0 表示 0 次（不能抽），不是不限**；
+            只有 daily_limit / week_limit / daily_total_limit 的 0 才表示不限。
+        daily_limit:
+          type: integer
+          description: '每人每日次数；0 = 不限。'
+        week_limit:
+          type: integer
+          description: '每人每周次数；0 = 不限。'
+        daily_reset_time:
+          type: string
+          description: 'HH:MM，"今天"的切分时刻。'
+        cooldown_seconds:
+          type: integer
+        daily_total_limit:
+          type: integer
+          description: '全站每日发放上限；0 = 不限。'
+        windows_enabled:
+          type: integer
+          enum: [0, 1]
+        windows:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/LotteryWindow'
+        start_date:
+          type: string
+          description: 'YYYY-MM-DD；空串 = 不限。'
+        end_date:
+          type: string
+          description: 'YYYY-MM-DD；空串 = 不限。'
+        show_prizes:
+          type: integer
+          enum: [0, 1]
+        show_stock:
+          type: integer
+          enum: [0, 1]
+        notify_winner:
+          type: integer
+          enum: [0, 1]
+    LotteryWindowState:
+      type: object
+      description: |
+        `lottery_window_state()`：是否可抽与下次开放/关闭时间。
+        时间均为 "YYYY-MM-DD HH:MM:SS" 字符串，空串表示未知/不适用。
+      required:
+        - open
+        - reason
+        - reason_text
+        - text
+        - next_open_at
+        - next_close_at
+        - seconds_to_open
+        - seconds_to_close
+        - server_time
+        - my_allowed
+      properties:
+        open:
+          type: boolean
+        reason:
+          type: string
+          enum: [open, disabled, before_start, after_end, outside_window]
+        reason_text:
+          type: string
+          description: '中文原因；open 时为空串。'
+        text:
+          type: string
+          description: 时段文案，如 "每天 19:30-20:00"；未启用时段为空串。
+        next_open_at:
+          type: string
+        next_close_at:
+          type: string
+        seconds_to_open:
+          type: integer
+        seconds_to_close:
+          type: integer
+        server_time:
+          type: string
+        my_allowed:
+          type: boolean
+    LotteryInfo:
+      type: object
+      description: |
+        客户端抽奖页全量数据。`my_today_left` / `my_week_left` / `daily_total_left`
+        为 -1 表示该项不限；`my_quota` 是已按每日/每周取最小值后的剩余总次数（>=0）。
+      required:
+        - enabled
+        - title
+        - content
+        - per_user_limit
+        - my_quota
+        - my_drawn
+        - daily_limit
+        - my_today_drawn
+        - my_today_left
+        - server_time
+        - window
+        - daily_reset_time
+        - week_limit
+        - my_week_drawn
+        - my_week_left
+        - cooldown_seconds
+        - cooldown_left
+        - show_prizes
+        - show_stock
+        - daily_total_limit
+        - daily_total_left
+        - success_text
+        - empty_text
+        - start_date
+        - end_date
+        - windows_enabled
+        - windows
+        - prizes
+        - records
+      properties:
+        enabled:
+          type: integer
+          enum: [0, 1]
+        title:
+          type: string
+        content:
+          type: string
+        per_user_limit:
+          type: integer
+          description: '每人总次数；0 表示 0 次（不是不限）。'
+        my_quota:
+          type: integer
+        my_drawn:
+          type: integer
+        daily_limit:
+          type: integer
+        my_today_drawn:
+          type: integer
+        my_today_left:
+          type: integer
+        server_time:
+          type: string
+        window:
+          $ref: '#/components/schemas/LotteryWindowState'
+        daily_reset_time:
+          type: string
+        week_limit:
+          type: integer
+        my_week_drawn:
+          type: integer
+        my_week_left:
+          type: integer
+        cooldown_seconds:
+          type: integer
+        cooldown_left:
+          type: integer
+        show_prizes:
+          type: integer
+          enum: [0, 1]
+        show_stock:
+          type: integer
+          enum: [0, 1]
+        daily_total_limit:
+          type: integer
+        daily_total_left:
+          type: integer
+        success_text:
+          type: string
+        empty_text:
+          type: string
+        start_date:
+          type: string
+        end_date:
+          type: string
+        windows_enabled:
+          type: integer
+          enum: [0, 1]
+        windows:
+          type: array
+          items:
+            $ref: '#/components/schemas/LotteryWindow'
+        prizes:
+          type: array
+          description: show_prizes=0 时强制为 []。
+          items:
+            $ref: '#/components/schemas/LotteryPrizePublic'
+        records:
+          type: array
+          description: 最近 20 条本人中奖记录。
+          items:
+            $ref: '#/components/schemas/LotteryRecord'
+    AdminLotteryCode:
+      type: object
+      required: [id, prize_id, prize_name, card_type, code, status, user_id, user_nickname, used_at, created_at]
+      properties:
+        id:
+          type: integer
+        prize_id:
+          type: integer
+        prize_name:
+          type: string
+        card_type:
+          type: string
+        code:
+          type: string
+        status:
+          type: string
+          enum: [unused, used]
+        user_id:
+          type: integer
+          description: 0 = 未使用。
+        user_nickname:
+          type: string
+        used_at:
+          type: string
+          description: 未使用为空串。
+        created_at:
+          type: string
+    AdminLotteryDraw:
+      type: object
+      required: [id, user_id, nickname, username, prize_name, card_type, code, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        nickname:
+          type: string
+        username:
+          type: string
+        prize_name:
+          type: string
+        card_type:
+          type: string
+        code:
+          type: string
+        created_at:
+          type: string

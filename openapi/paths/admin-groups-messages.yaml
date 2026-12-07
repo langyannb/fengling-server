@@ -1,0 +1,587 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 后台群与消息
+  version: '1.0.0'
+paths:
+  /api.php/admin_groups:
+    get:
+      operationId: admin_groups
+      tags: [后台群与消息]
+      summary: 后台群组列表（含停用）
+      description: |
+        与 social_groups 不同：不过滤 is_active，且列表项仍走 social_group_public（会带上当前管理员自己的 muted/unread）。
+        成功 data = `{list: SocialGroup[]}`，无 total/分页。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 群列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/SocialGroup'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_group_save:
+    post:
+      operationId: admin_group_save
+      tags: [后台群与消息]
+      summary: 新建/更新群组
+      description: |
+        id=0 新建，id>0 更新。更新时可只传部分字段：未提交 name/notice 沿用原值；
+        只有显式提交 all_muted 才写该列（一键启用/停用不会误清）。
+        带图标时用 multipart 的 `icon_file`；否则可直接 JSON。
+        成功 data = `{id}`。
+        错误(400)：`群组名称不能为空`、`群组名称不能超过 20 个字`、`头像文件读取失败, 请重试`、
+        `这不是一张有效的图片`、`只支持 jpg / png / gif / webp 图片`、`头像上传失败, 请稍后重试`、
+        `简介不能超过 100 个字`、`已存在同名群组`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  default: 0
+                name:
+                  type: string
+                  maxLength: 20
+                icon:
+                  type: string
+                icon_file:
+                  type: string
+                  format: binary
+                description:
+                  type: string
+                  maxLength: 100
+                sort_order:
+                  type: integer
+                  default: 0
+                is_active:
+                  type: integer
+                  enum: [0, 1]
+                  default: 1
+                all_muted:
+                  type: integer
+                  enum: [0, 1]
+                notice:
+                  type: string
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: {type: integer, default: 0}
+                name: {type: string, maxLength: 20}
+                icon: {type: string}
+                description: {type: string, maxLength: 100}
+                sort_order: {type: integer, default: 0}
+                is_active: {type: integer, enum: [0, 1], default: 1}
+                all_muted: {type: integer, enum: [0, 1]}
+                notice: {type: string}
+      responses:
+        '200':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_group_delete:
+    post:
+      operationId: admin_group_delete
+      tags: [后台群与消息]
+      summary: 删除群组（连带删除群消息）
+      description: |
+        删除 social_messages 中该群所有消息，再删 social_groups。成员/已读/免打扰行不会清理。
+        成功 data = `{ok:true}`。错误(400)：`参数错误`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok]
+                        properties:
+                          ok:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_group_members:
+    get:
+      operationId: admin_group_members
+      tags: [后台群与消息]
+      summary: 后台群成员列表
+      description: |
+        与 social_group_members 同筛选/排序，但**不含** muted/mute_left/mute_reason。
+        成功 data = `{list: AdminGroupMember[], page, page_size, total}`。
+        错误(400)：`参数错误`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 60, default: 30}
+      responses:
+        '200':
+          description: 成员分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, page, page_size, total]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/AdminGroupMember'
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+                          total:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_group_member_remove:
+    post:
+      operationId: admin_group_member_remove
+      tags: [后台群与消息]
+      summary: 移除群成员
+      description: |
+        直接删除成员行（不写系统消息）。成功 data = `{group_id, user_id, removed:1, member_count}`。
+        错误(400)：`参数错误`、`成员不存在`、`群组不存在或已停用`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, user_id]
+              properties:
+                group_id:
+                  type: integer
+                user_id:
+                  type: integer
+      responses:
+        '200':
+          description: 已移除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [group_id, user_id, removed, member_count]
+                        properties:
+                          group_id:
+                            type: integer
+                          user_id:
+                            type: integer
+                          removed:
+                            type: integer
+                          member_count:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_social_messages:
+    get:
+      operationId: admin_social_messages
+      tags: [后台群与消息]
+      summary: 后台群消息列表
+      description: |
+        id DESC，page_size 1–100。gid=0 表示全部群。keyword 只匹配 content。
+        group_name 有实际值；nickname 空时回退 username。
+        成功 data = `{list: SocialMessage[], total, page, page_size}`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: group_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: keyword
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 消息分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/SocialMessage'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_social_message_delete:
+    post:
+      operationId: admin_social_message_delete
+      tags: [后台群与消息]
+      summary: 删除单条群消息
+      description: '物理删除。成功 data = `{ok:true}`。错误(400)：`参数错误`。'
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok]
+                        properties:
+                          ok:
+                            type: boolean
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_notify_send:
+    post:
+      operationId: admin_notify_send
+      tags: [后台群与消息]
+      summary: 下发通知（全体或单人）
+      description: |
+        target 为 `all` / 空 / 0 时发给全部启用用户（notify_push_all），否则按用户 id。
+        type 只接受 `system`，其它值一律存成 `admin`。
+        成功 data = `{ok:true, count}`（count = 实际插入条数）。
+        错误(400)：`标题不能为空`、`内容不能为空`、`标题不能超过 50 个字`、`用户不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, content]
+              properties:
+                title:
+                  type: string
+                  maxLength: 50
+                content:
+                  type: string
+                type:
+                  type: string
+                  enum: [admin, system]
+                  default: admin
+                link:
+                  type: string
+                target:
+                  oneOf:
+                    - type: string
+                      enum: [all, '']
+                    - type: integer
+                  default: all
+      responses:
+        '200':
+          description: 已下发
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, count]
+                        properties:
+                          ok:
+                            type: boolean
+                          count:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_notification_list:
+    get:
+      operationId: admin_notification_list
+      tags: [后台群与消息]
+      summary: 后台通知列表（原始行）
+      description: |
+        id DESC，page_size 1–100。keyword 匹配 title/content。
+        注意返回的是**原始 notifications 行**（未走 notify_public），并附 nickname/username/user_name，
+        id/user_id/is_read 的类型未显式转换。
+        成功 data = `{list: AdminNotificationRow[], total, page, page_size}`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: keyword
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 通知分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/social.yaml#/components/schemas/AdminNotificationRow'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_notification_delete:
+    post:
+      operationId: admin_notification_delete
+      tags: [后台群与消息]
+      summary: 删除通知（id<=0 时清空全部）
+      description: |
+        **危险**：id<=0 时会 `DELETE FROM notifications` 清空全站通知，返回 `{ok:true, cleared:true}`；
+        正常删除返回 `{ok:true}`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: 删除结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [ok]
+                        properties:
+                          ok:
+                            type: boolean
+                          cleared:
+                            type: boolean
+                            description: 仅 id<=0 清空时出现。
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_social_message_clear:
+    post:
+      operationId: admin_social_message_clear
+      tags: [后台群与消息]
+      summary: 批量清除群消息
+      description: |
+        group_id=0 表示所有群；keyword 匹配 content。物理删除，返回删除条数。
+        成功 data = `{deleted}`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                group_id:
+                  type: integer
+                  default: 0
+                keyword:
+                  type: string
+      responses:
+        '200':
+          description: 已清除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

@@ -1,0 +1,774 @@
+openapi: 3.1.0
+info:
+  title: 风铃分享库 API — 后台抽奖
+  version: '1.0.0'
+paths:
+  /api.php/admin_lottery_prizes:
+    get:
+      operationId: admin_lottery_prizes
+      tags: [后台抽奖]
+      summary: 奖项列表（含库存统计）
+      description: '成功 data = `{list: AdminLotteryPrize[]}`，无分页。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 奖项列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/lottery.yaml#/components/schemas/AdminLotteryPrize'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_prize_save:
+    post:
+      operationId: admin_lottery_prize_save
+      tags: [后台抽奖]
+      summary: 新建/更新奖项
+      description: |
+        更新成功 data = `{id, weight}`；新建成功 data = `{id}`。
+        错误(400)：`奖项权重不能超过 1000`、`奖项名称不能为空`、`奖项名称不能超过 50 个字`、
+        `卡密类型不能超过 20 个字`、`描述不能超过 255 个字`、`奖项名称已存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                id:
+                  type: integer
+                  default: 0
+                name:
+                  type: string
+                  maxLength: 50
+                card_type:
+                  type: string
+                  maxLength: 20
+                  default: 通用
+                description:
+                  type: string
+                  maxLength: 255
+                sort_order:
+                  type: integer
+                  default: 0
+                is_active:
+                  type: integer
+                  enum: [0, 1]
+                  default: 1
+                weight:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                  default: 100
+      responses:
+        '200':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id:
+                            type: integer
+                          weight:
+                            type: integer
+                            description: 仅更新时返回。
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_prize_delete:
+    post:
+      operationId: admin_lottery_prize_delete
+      tags: [后台抽奖]
+      summary: 删除奖项（连带未使用卡密）
+      description: |
+        已有中奖记录时禁止删除。成功 data = `{deleted_codes}`。
+        错误(400)：`参数错误`、`该奖项已有用户中奖, 不能删除`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted_codes]
+                        properties:
+                          deleted_codes:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_codes:
+    get:
+      operationId: admin_lottery_codes
+      tags: [后台抽奖]
+      summary: 卡密列表
+      description: |
+        id DESC，page_size 1–100。status=all/unused/used。
+        `unused`/`used` 是**全站**计数，不受 prize_id/keyword 筛选影响。
+        成功 data = `{list: AdminLotteryCode[], total, page, page_size, unused, used}`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: prize_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: status
+          in: query
+          schema: {type: string, enum: [all, unused, used], default: all}
+        - name: keyword
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 卡密分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size, unused, used]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/lottery.yaml#/components/schemas/AdminLotteryCode'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+                          unused:
+                            type: integer
+                          used:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_codes_import:
+    post:
+      operationId: admin_lottery_codes_import
+      tags: [后台抽奖]
+      summary: 批量导入卡密
+      description: |
+        text 按换行切分，每行去空白；格式必须匹配 `^[A-Za-z0-9_\-]{6,64}$`；
+        文件内重复与库内重复都计入 duplicate（INSERT IGNORE）。
+        成功 data = `{added, duplicate, invalid, left}`（left = 该奖项剩余未用卡密）。
+        错误(400)：`请选择奖项`、`奖项不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prize_id, text]
+              properties:
+                prize_id:
+                  type: integer
+                text:
+                  type: string
+                  description: 每行一个卡密。
+      responses:
+        '200':
+          description: 导入结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [added, duplicate, invalid, left]
+                        properties:
+                          added:
+                            type: integer
+                          duplicate:
+                            type: integer
+                          invalid:
+                            type: integer
+                          left:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_codes_delete:
+    post:
+      operationId: admin_lottery_codes_delete
+      tags: [后台抽奖]
+      summary: 删除卡密（未使用/全部）
+      description: |
+        status=all：连中奖记录一起删（要求 prize_id>0）；
+        否则删除未使用卡密，prize_id=0 表示全部奖项。
+        成功 data = `{deleted}`。错误(400)：`请选择奖项`（status=all 且 prize_id<=0）。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prize_id:
+                  type: integer
+                  default: 0
+                status:
+                  type: string
+                  enum: [unused, all]
+                  default: unused
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_config_get:
+    get:
+      operationId: admin_lottery_config_get
+      tags: [后台抽奖]
+      summary: 读取抽奖配置
+      description: '成功 data = LotteryConfig（直接是配置对象，**不是** `{config: ...}`）。'
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 抽奖配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/lottery.yaml#/components/schemas/LotteryConfig'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_config_set:
+    post:
+      operationId: admin_lottery_config_set
+      tags: [后台抽奖]
+      summary: 保存抽奖配置
+      description: |
+        所有字段可选，未提交的沿用旧值；成功后 data = 归一化后的完整 LotteryConfig。
+        错误(400)：`抽奖标题不能超过 50 个字`、`抽奖内容不能超过 2000 个字`、
+        `每人抽奖次数不能超过 9999`、`每日抽奖次数不能超过 999`、`每周抽奖次数不能超过 999`、
+        `冷却时间不能超过 86400 秒`、`今天发放上限不能超过 999999`、
+        `每日重置时间格式不对, 应该是 HH:MM`、`提示文案不能超过 200 个字`、
+        `结束日期不能早于开始日期`、`活动开始日期格式不对, 应该是 YYYY-MM-DD`、
+        `活动结束日期格式不对, 应该是 YYYY-MM-DD`、`抽奖时段最多 10 条`、
+        `抽奖时段格式不对, 应该是 HH:MM-HH:MM`、`抽奖时段开始和结束时间不能相同`、`星期只能是 1-7`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: integer, enum: [0, 1]}
+                title: {type: string, maxLength: 50}
+                content: {type: string, maxLength: 2000}
+                per_user_limit: {type: integer, minimum: 0, maximum: 9999}
+                daily_limit: {type: integer, minimum: 0, maximum: 999}
+                week_limit: {type: integer, minimum: 0, maximum: 999}
+                cooldown_seconds: {type: integer, minimum: 0, maximum: 86400}
+                daily_total_limit: {type: integer, minimum: 0, maximum: 999999}
+                daily_reset_time: {type: string, description: 'HH:MM'}
+                success_text: {type: string, maxLength: 200}
+                empty_text: {type: string, maxLength: 200}
+                show_prizes: {type: integer, enum: [0, 1]}
+                show_stock: {type: integer, enum: [0, 1]}
+                notify_winner: {type: integer, enum: [0, 1]}
+                windows_enabled: {type: integer, enum: [0, 1]}
+                start_date: {type: string, description: 'YYYY-MM-DD 或空串'}
+                end_date: {type: string, description: 'YYYY-MM-DD 或空串'}
+                windows:
+                  type: array
+                  maxItems: 10
+                  items:
+                    $ref: '../components/schemas/lottery.yaml#/components/schemas/LotteryWindow'
+      responses:
+        '200':
+          description: 保存后的配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/lottery.yaml#/components/schemas/LotteryConfig'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_window_preview:
+    get:
+      operationId: admin_lottery_window_preview
+      tags: [后台抽奖]
+      summary: 预览当前开放状态
+      description: |
+        成功 data = LotteryWindowState + `{daily_total_left, daily_total_limit}`。
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 开放状态预览
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '../components/schemas/lottery.yaml#/components/schemas/LotteryWindowState'
+                          - type: object
+                            required: [daily_total_left, daily_total_limit]
+                            properties:
+                              daily_total_left:
+                                type: integer
+                              daily_total_limit:
+                                type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_draws:
+    get:
+      operationId: admin_lottery_draws
+      tags: [后台抽奖]
+      summary: 中奖记录列表
+      description: |
+        id DESC，page_size 1–100。keyword 匹配 code/username/nickname。
+        成功 data = `{list: AdminLotteryDraw[], total, page, page_size}`。
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: prize_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: keyword
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 中奖记录分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [list, total, page, page_size]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              $ref: '../components/schemas/lottery.yaml#/components/schemas/AdminLotteryDraw'
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_quota_set:
+    post:
+      operationId: admin_lottery_quota_set
+      tags: [后台抽奖]
+      summary: 设置单个用户的抽奖次数
+      description: |
+        quota=-1 跟随活动默认；0..9999。成功 data = `{user_id, quota, left}`。
+        错误(400)：`参数错误`、`抽奖次数不能超过 9999`、`用户不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: integer
+                quota:
+                  type: integer
+                  minimum: -1
+                  maximum: 9999
+                  default: -1
+      responses:
+        '200':
+          description: 已设置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, quota, left]
+                        properties:
+                          user_id:
+                            type: integer
+                          quota:
+                            type: integer
+                          left:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_quota_reset:
+    post:
+      operationId: admin_lottery_quota_reset
+      tags: [后台抽奖]
+      summary: 重置单个用户的抽奖次数
+      description: |
+        用 DB 的 NOW() 设置 users.lottery_reset_at（daily=1 时同时设 lottery_day_reset_at），
+        已抽次数清零，中奖记录保留。成功 data = `{user_id, drawn, today_drawn, left}`。
+        错误(400)：`参数错误`、`用户不存在`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: integer
+                daily:
+                  type: integer
+                  enum: [0, 1]
+                  default: 0
+      responses:
+        '200':
+          description: 重置结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, drawn, today_drawn, left]
+                        properties:
+                          user_id:
+                            type: integer
+                          drawn:
+                            type: integer
+                          today_drawn:
+                            type: integer
+                          left:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_quota_reset_all:
+    post:
+      operationId: admin_lottery_quota_reset_all
+      tags: [后台抽奖]
+      summary: 一键重置所有人的抽奖次数
+      description: |
+        daily=1 时连今日计数一起清零。成功 data = `{updated, daily}`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                daily:
+                  type: integer
+                  enum: [0, 1]
+                  default: 0
+      responses:
+        '200':
+          description: 重置结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [updated, daily]
+                        properties:
+                          updated:
+                            type: integer
+                          daily:
+                            type: integer
+                            enum: [0, 1]
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_activity_reset:
+    post:
+      operationId: admin_lottery_activity_reset
+      tags: [后台抽奖]
+      summary: 抽奖活动重置（按模式）
+      description: |
+        mode=quota：只清总次数；mode=daily：只清今日次数；
+        mode=activity：清总次数+今日次数、删 lottery_draws，release_codes=1 把已发卡密退回池，
+        clear_notices=1 删除 type=lottery 的通知。
+        成功 data = `{mode, users, draws_deleted, codes_released, notices_deleted}`。
+        错误(400)：`参数错误`（mode 不在 quota/daily/activity）。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum: [quota, daily, activity]
+                  default: quota
+                release_codes:
+                  type: integer
+                  enum: [0, 1]
+                  default: 1
+                clear_notices:
+                  type: integer
+                  enum: [0, 1]
+                  default: 1
+      responses:
+        '200':
+          description: 重置结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [mode, users, draws_deleted, codes_released, notices_deleted]
+                        properties:
+                          mode:
+                            type: string
+                          users:
+                            type: integer
+                          draws_deleted:
+                            type: integer
+                          codes_released:
+                            type: integer
+                          notices_deleted:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/admin_lottery_quota_all:
+    post:
+      operationId: admin_lottery_quota_all
+      tags: [后台抽奖]
+      summary: 设置所有用户的抽奖次数
+      description: |
+        quota=-1 跟随活动默认。成功 data = `{updated}`。
+        错误(400)：`抽奖次数不能超过 9999`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quota:
+                  type: integer
+                  minimum: -1
+                  maximum: 9999
+                  default: -1
+      responses:
+        '200':
+          description: 已设置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [updated]
+                        properties:
+                          updated:
+                            type: integer
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
