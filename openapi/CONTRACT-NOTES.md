@@ -1,15 +1,15 @@
 # 风铃分享库 PHP API 契约备注（B1 冻结）
 
-> 依据：`fengling-server/api.php`（136 个 case）、`schema.sql`（227 行）、
+> 依据：`fengling-server/api.php`（140 个 case）、`schema.sql`（243 行）、
 > `tools/install_*.php`（增量列/表）、`uc.php`、`apk.php`、`captcha.php`。
 > 本文只写从代码能确认的事实；无法确认的字段在 §5 标“未确定”。
 > `reset_password` 是后来补上的 action（原链路断裂，见 §6.1），契约与 PHP/Go 实现同步。
 
-## 0. 文件树与 action 覆盖（136/136）
+## 0. 文件树与 action 覆盖（140/140）
 
 ```
 fengling-server/openapi/
-├── openapi.yaml                          # 汇总（136 个 path $ref + 67 个 schema $ref）
+├── openapi.yaml                          # 汇总（140 个 path $ref + 71 个 schema $ref）
 ├── CONTRACT-NOTES.md                     # 本文件
 ├── paths/
 │   ├── auth.yaml                         # 14
@@ -21,7 +21,7 @@ fengling-server/openapi/
 │   ├── admin-lottery.yaml                # 15
 │   ├── admin-pm-tags.yaml                #  8
 │   ├── base.yaml                         # 29
-│   ├── content.yaml                      # 13
+│   ├── content.yaml                      # 17
 │   └── uc.yaml                           #  7
 └── components/
     ├── envelope.yaml                     # 信封/错误/安全方案/通用响应
@@ -33,7 +33,7 @@ fengling-server/openapi/
         └── misc.yaml                     # 玩家/崩溃/和谐反馈/视频/UC
 ```
 
-合计 136，与 `api.php` 的 `case` 一一对应（脚本比对：0 缺失、0 多余、operationId 全部唯一）。
+合计 140，与 `api.php` 的 `case` 一一对应（脚本比对：0 缺失、0 多余、operationId 全部唯一）。
 其中非内联实现按入口计入：`stream`→`sse_run()`、`captcha`→`captcha_generate()`、
 `uc_*`→`UcDrive`、`player_*`→`api.php:4279-4364`。
 
@@ -112,7 +112,7 @@ Path 写法：`/api.php/<action>` 只是逻辑标识，真实请求是 `/api.php
 `user_password`、`admin_user_delete`、`logout`、`category_update`、`category_delete`、
 `app_update`、`app_delete`、`link_update`、`link_delete`、`banner_update`、`banner_delete`、
 `version_update`、`about_config_set`、`notice_set`、`crash_report`、`harm_report`、
-`harm_report_delete`、`harm_report_status`、`contributor_update`、`contributor_delete`、
+`harm_report_delete`、`harm_report_status`、`comment_delete`、`contributor_update`、`contributor_delete`、
 `uc_logout`。Flutter 侧不能假设 `data` 非空。
 
 ### 3.4 条件化字段/分支
@@ -175,6 +175,8 @@ Path 写法：`/api.php/<action>` 只是逻辑标识，真实请求是 `/api.php
 | admin_lottery_draws | 20 | 100 | — |
 | admin_pm_conversations | 20 | 100 | — |
 | admin_pm_messages | 20 | 100 | — |
+| comments | 20 | 50 | `avg_rating`、`my_comment` |
+| comment_admin_list | 20 | 100 | `is_deleted`、`app_name`（含已删除） |
 
 排序：以上除 `social_group_members`/`admin_group_members`（角色 → joined_at ASC）外，基本是 id DESC；
 `admin_users` 是 id ASC。
@@ -310,6 +312,12 @@ Path 写法：`/api.php/<action>` 只是逻辑标识，真实请求是 `/api.php
     再次启用会恢复原时段。
 47. **SSE 游标是全局消息 id**（`MAX(id)` 来自整张 `social_messages`/`social_pm_messages`），
     不是群内序号或会话内序号；重连时必须回传最后收到的事件 id。
+
+49. **`comment_add` 是 UPSERT，且 60 秒限频按“最后一次提交时间”算**：同一用户对同一 app
+    只有一条评论（`app_comments.uk_app_user` 唯一键，并发也不会写出两条）；再次提交会覆盖
+    content/rating、取消软删除，并把 `created_at` 刷新为当前时间（所以评论里的 created_at 是
+    “最后编辑时间”，不是首次发表时间）。任意评论提交后 60 秒内的下一次提交（含编辑）都是 429。
+    客户端「编辑」按钮建议提示这一点，或直接复用同一个 `my_comment.id`。
 
 ## 7. 现存安全问题（只列出，未修改）
 

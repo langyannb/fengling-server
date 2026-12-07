@@ -448,3 +448,181 @@ paths:
           $ref: '../components/envelope.yaml#/components/responses/Forbidden'
         '500':
           $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/comments:
+    get:
+      operationId: comments
+      tags: [内容]
+      summary: 软件评论列表（公开）
+      description: |
+        成功 data = `{list, total, avg_rating, my_comment}`。
+        - list 只含未删除评论，按 id DESC；每页 page_size（默认 20，上限 50），page 从 1 开始。
+        - total 是未删除评论数；avg_rating 只统计 rating 非空的未删除评论（保留一位小数，无评分时 0）。
+        - my_comment：未登录固定 `null`；登录时返回自己对该软件的未删除评论（没有则 null），
+          供前端显示「编辑我的评论」。
+        - nickname 取 users.nickname，空时回退 username；用户被删除后为空串（LEFT JOIN，不报错）。
+        错误(400)：`参数错误`（app_id<=0）。
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: app_id
+          in: query
+          required: true
+          schema: {type: integer}
+        - name: page
+          in: query
+          schema: {type: integer, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, default: 20, minimum: 1, maximum: 50}
+      responses:
+        '200':
+          description: 评论分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/AppCommentPage'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/comment_add:
+    post:
+      operationId: comment_add
+      tags: [内容]
+      summary: 发表/更新自己的评论（登录）
+      description: |
+        同一用户对同一 app 只保留一条：已存在就更新 content/rating（UPSERT，并取消软删除）。
+        成功 data = `{id}`（更新时也是该评论的 id）。
+        校验顺序：app_id → 软件存在 → content 非空/≤1000 字 → rating 1-5 → 60 秒限频。
+        - content 去首尾空白后校验，不做敏感词过滤。
+        - rating 可选；不传或传空表示不评分，传了必须是 1-5 的整数。
+        - 限频：同一用户任意评论 60 秒内只能提交一次（编辑也算），超限 429。
+        错误(400)：`参数错误`、`软件不存在`、`评论内容不能为空`、`评论内容不能超过 1000 字`、`评分必须是 1-5`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, content]
+              properties:
+                app_id: {type: integer}
+                content: {type: string, minLength: 1, maxLength: 1000}
+                rating: {type: integer, minimum: 1, maximum: 5}
+      responses:
+        '200':
+          description: 评论 id
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [id]
+                        properties:
+                          id: {type: integer}
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '429':
+          $ref: '../components/envelope.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/comment_delete:
+    post:
+      operationId: comment_delete
+      tags: [内容]
+      summary: 删除评论（本人或管理员，软删除）
+      description: |
+        本人或管理员可删；软删除（is_deleted=1），成功 data = `null`。
+        错误：400 `参数错误` / `评论不存在`；403 `没有权限删除该评论`。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: integer}
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/envelope.yaml#/components/schemas/EmptyData'
+        '400':
+          $ref: '../components/envelope.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'
+  /api.php/comment_admin_list:
+    get:
+      operationId: comment_admin_list
+      tags: [内容, 后台]
+      summary: 评论审核列表（管理员，含已删除）
+      description: |
+        成功 data = `{list, total, page, page_size}`；list 含 is_deleted 与 app_name，按 id DESC。
+        筛选：app_id>0 只看该软件；keyword 匹配评论内容、昵称或用户名。
+        page_size 默认 20、上限 100。未登录 401；非管理员 403。
+      security:
+        - BearerAuth: []
+      x-admin: true
+      parameters:
+        - name: app_id
+          in: query
+          schema: {type: integer, default: 0}
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: page
+          in: query
+          schema: {type: integer, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, default: 20, minimum: 1, maximum: 100}
+      responses:
+        '200':
+          description: 评论分页（含已删除）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../components/envelope.yaml#/components/schemas/ApiOk'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '../components/schemas/content.yaml#/components/schemas/AdminAppCommentPage'
+        '401':
+          $ref: '../components/envelope.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../components/envelope.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: '../components/envelope.yaml#/components/responses/ServerError'

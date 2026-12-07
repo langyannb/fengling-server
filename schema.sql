@@ -225,3 +225,19 @@ CREATE TABLE IF NOT EXISTS `player_cache` (
   PRIMARY KEY (`qiu_id`),
   KEY `idx_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 软件评论 (comments / comment_add / comment_delete / comment_admin_list)
+-- 同一用户对同一 app 只保留一条：uk_app_user 让 UPSERT 成立，并发提交也不会写出重复行。
+-- created_at 记录"最后一次提交时间"（编辑评论时会刷新），同时用作 60 秒限频的判据。
+CREATE TABLE IF NOT EXISTS `app_comments` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `app_id` INT UNSIGNED NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `rating` TINYINT UNSIGNED NULL COMMENT '1-5, 可为空',
+  `content` VARCHAR(1000) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最后一次提交时间(编辑会刷新, 用于 60 秒限频)',
+  `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+  KEY `idx_app` (`app_id`, `is_deleted`, `id`),
+  KEY `idx_user` (`user_id`),
+  UNIQUE KEY `uk_app_user` (`app_id`, `user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

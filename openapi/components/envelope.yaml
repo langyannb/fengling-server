@@ -84,7 +84,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
     TooManyRequests:
-      description: 'HTTP 429，响应 `{"code":429,"msg":...}`（目前仅 harm_report 使用）。'
+      description: 'HTTP 429，响应 `{"code":429,"msg":...}`（目前 harm_report 与 comment_add 使用）。'
       content:
         application/json:
           schema:
