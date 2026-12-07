@@ -873,6 +873,8 @@ paths:
       description: |
         写入 settings.latest_version。size_mb 未填且 url 指向本站/S3 时会自动 HEAD/取文件大小；
         release_date 为空时用当天。成功 data = null。错误(400)：`版本号不能为空`。
+        `apks` 是可选的整体替换字段：省略即清除；只提交 apks 不提交 url 时，url 自动取
+        arm64-v8a 那一项，保证只认 url 的旧客户端仍拿到正确架构的包。
       security:
         - BearerAuth: []
       requestBody:
@@ -884,12 +886,17 @@ paths:
               required: [version]
               properties:
                 version: {type: string}
-                url: {type: string}
+                url: {type: string, description: '旧客户端兜底地址；为空且有 apks 时取 arm64-v8a'}
                 update_log: {type: string}
                 update_mode: {type: string, enum: [internal, external], default: internal}
                 force_update: {type: integer, enum: [0, 1], default: 0}
                 size_mb: {type: number, default: 0}
                 release_date: {type: string, description: 'YYYY-MM-DD；空则当天'}
+                apks:
+                  type: array
+                  description: 可选；整体替换，省略即清除。空数组等同于省略。
+                  items:
+                    $ref: '../components/schemas/content.yaml#/components/schemas/ApkArtifact'
       responses:
         '200':
           description: 成功，data 为 null

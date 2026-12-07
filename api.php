@@ -221,6 +221,43 @@ if (in_array($action, ['user_avatar', 'social_image_upload', 'social_video_uploa
     s3_require_config();
 }
 
+/** 可分发 ABI 白名单, 与客户端选包逻辑和 OpenAPI 枚举一致 */
+const VERSION_APK_ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
+
+/**
+ * 校验并规范化 version_update 的 apks 入参。
+ * null = 未提交，不写该字段；空数组也按未提交处理，避免 `version` 回空数组。
+ */
+function normalize_apks($raw): ?array {
+    if ($raw === null || $raw === '') return null;
+    if (is_string($raw)) {
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) json_error('安装包列表格式不正确');
+        $raw = $decoded;
+    }
+    if (!is_array($raw)) json_error('安装包列表格式不正确');
+    $out = [];
+    foreach (array_values($raw) as $item) {
+        if (!is_array($item)) json_error('安装包格式不正确');
+        $abi = trim((string)($item['abi'] ?? ''));
+        if (!in_array($abi, VERSION_APK_ABIS, true)) json_error('安装包架构不合法');
+        $url = trim((string)($item['url'] ?? ''));
+        if (!preg_match('#^https?://#i', $url)) json_error('安装包地址格式不正确');
+        $size = $item['size'] ?? null;
+        if (!is_numeric($size) || (float)$size <= 0 || (float)$size != (int)$size) {
+            json_error('安装包大小不合法');
+        }
+        $sha = trim((string)($item['sha256'] ?? ''));
+        if ($sha !== '' && !preg_match('/^[a-f0-9]{64}$/i', $sha)) {
+            json_error('安装包 sha256 格式不正确');
+        }
+        $apk = ['abi' => $abi, 'url' => $url, 'size' => (int)$size];
+        if ($sha !== '') $apk['sha256'] = strtolower($sha);
+        $out[] = $apk;
+    }
+    return $out ?: null;
+}
+
 try {
     switch ($action) {
         // ============ 认证 ============
@@ -3046,6 +3083,13 @@ try {
             $update_log = param('update_log', '');
             $update_mode = param('update_mode', 'internal'); // internal=内置浏览器, external=外置浏览器
             $force_update = (int)param('force_update', 0); // 1=强制更新
+            $apks = has_param('apks') ? normalize_apks(param('apks')) : null;
+            // 旧客户端只认 url: 没填 url 时用 arm64 包兜底, 覆盖绝大多数设备。
+            if ($url === '' && $apks !== null) {
+                foreach ($apks as $apk) {
+                    if ($apk['abi'] === 'arm64-v8a') { $url = $apk['url']; break; }
+                }
+            }
             // APK 大小: 未填时自动获取 (本地旧路径或 S3 URL)
             $size_mb = (float)param('size_mb', 0);
             if ($size_mb <= 0 && $url) {
@@ -3072,7 +3116,7 @@ try {
             $release_date = param('release_date', date('Y-m-d'));
             if (!$release_date) $release_date = date('Y-m-d');
             if (!$version) json_error('版本号不能为空');
-            $cfg = json_encode([
+            $cfgArr = [
                 'version' => $version,
                 'url' => $url,
                 'update_log' => $update_log,
@@ -3080,7 +3124,9 @@ try {
                 'force_update' => $force_update,
                 'size_mb' => $size_mb,
                 'release_date' => $release_date,
-            ], JSON_UNESCAPED_UNICODE);
+            ];
+            if ($apks !== null) $cfgArr['apks'] = $apks;
+            $cfg = json_encode($cfgArr, JSON_UNESCAPED_UNICODE);
             db()->prepare("INSERT INTO settings (`key`, `value`) VALUES ('latest_version', ?)
                            ON DUPLICATE KEY UPDATE `value` = ?")->execute([$cfg, $cfg]);
             json_out(null);
@@ -3129,6 +3175,7 @@ try {
             $url = '';
             $update_log = '';
             $update_mode = 'internal';
+            $apks = null;
             $row = db()->query("SELECT * FROM settings WHERE `key` = 'latest_version'")->fetch(PDO::FETCH_ASSOC);
             if ($row) {
                 $cfg = json_decode($row['value'], true);
@@ -3139,8 +3186,12 @@ try {
                 $force_update = (int)($cfg['force_update'] ?? 0);
                 $size_mb = (float)($cfg['size_mb'] ?? 0);
                 $release_date = $cfg['release_date'] ?? '';
+                // 只有 admin 明确写入非空 apks 时才透出; 空数组与缺失都省略。
+                if (isset($cfg['apks']) && is_array($cfg['apks']) && $cfg['apks']) {
+                    $apks = $cfg['apks'];
+                }
             }
-            json_out([
+            $out = [
                 'version' => $version,
                 'url' => $url,
                 'update_log' => $update_log,
@@ -3148,7 +3199,9 @@ try {
                 'force_update' => $force_update,
                 'size_mb' => $size_mb,
                 'release_date' => $release_date,
-            ]);
+            ];
+            if ($apks !== null) $out['apks'] = $apks;
+            json_out($out);
 
         // ============ 投稿名单 (公开: 只返回头像/昵称/说明, 绝不暴露 QQ 号) ============
         case 'contributors':

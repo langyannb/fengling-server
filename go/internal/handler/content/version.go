@@ -1,6 +1,8 @@
 package contenthandler
 
-import "github.com/fengling/share-server/internal/httpapi"
+import (
+	"github.com/fengling/share-server/internal/httpapi"
+)
 
 type versionResp struct {
 	Version     string   `json:"version"`
@@ -10,6 +12,8 @@ type versionResp struct {
 	ForceUpdate *int     `json:"force_update"`
 	SizeMB      *float64 `json:"size_mb"`
 	ReleaseDate *string  `json:"release_date"`
+	// apks 仅在 admin 写入非空列表时出现；omitempty 保证旧配置不返回空数组。
+	Apks []any `json:"apks,omitempty"`
 }
 
 func (a *api) version(c *httpapi.Ctx) error {
@@ -29,6 +33,9 @@ func (a *api) version(c *httpapi.Ctx) error {
 		s := jsonFloat(m, "size_mb", 0)
 		d := jsonString(m, "release_date", "")
 		out.ForceUpdate, out.SizeMB, out.ReleaseDate = &f, &s, &d
+		if apks, ok := m["apks"].([]any); ok && len(apks) > 0 {
+			out.Apks = apks
+		}
 	}
 	c.OK(out)
 	return nil

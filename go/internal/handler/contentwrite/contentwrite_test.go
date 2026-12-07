@@ -395,6 +395,35 @@ func TestSettingsWrites(t *testing.T) {
 	expectErr(t, post(srv, "version_update", `{"version":"1","update_mode":"bad"}`, bearer(admin)),
 		http.StatusBadRequest, 1, "更新模式不合法")
 
+	apks := `[{"abi":"arm64-v8a","url":"https://apk/arm64.apk","size":21533495,"sha256":"` + strings.Repeat("A", 64) + `"},{"abi":"armeabi-v7a","url":"https://apk/armv7.apk","size":19415603}]`
+	expectOK(t, post(srv, "version_update", `{"version":"1.1.30","update_log":"abi","apks":`+apks+`}`, bearer(admin)))
+	raw, _, _ = st.GetSetting(t.Context(), "latest_version")
+	_ = json.Unmarshal([]byte(raw), &v)
+	if v["url"] != "https://apk/arm64.apk" {
+		t.Fatalf("apks-only update must fall back url to arm64: %s", raw)
+	}
+	stored, ok := v["apks"].([]any)
+	if !ok || len(stored) != 2 {
+		t.Fatalf("apks not stored: %s", raw)
+	}
+	if got := stored[0].(map[string]any)["sha256"]; got != strings.Repeat("a", 64) {
+		t.Fatalf("sha256 not normalized: %v", got)
+	}
+	expectErr(t, post(srv, "version_update", `{"version":"1","apks":[{"abi":"mips","url":"https://a","size":1}]}`, bearer(admin)),
+		http.StatusBadRequest, 1, "安装包架构不合法")
+	expectErr(t, post(srv, "version_update", `{"version":"1","apks":[{"abi":"arm64-v8a","url":"ftp://a","size":1}]}`, bearer(admin)),
+		http.StatusBadRequest, 1, "安装包地址格式不正确")
+	expectErr(t, post(srv, "version_update", `{"version":"1","apks":[{"abi":"arm64-v8a","url":"https://a","size":-1}]}`, bearer(admin)),
+		http.StatusBadRequest, 1, "安装包大小不合法")
+	// 省略 apks 时是整条替换：旧的 apks 必须消失。
+	expectOK(t, post(srv, "version_update", `{"version":"1.1.31"}`, bearer(admin)))
+	raw, _, _ = st.GetSetting(t.Context(), "latest_version")
+	v = map[string]any{}
+	_ = json.Unmarshal([]byte(raw), &v)
+	if _, ok := v["apks"]; ok {
+		t.Fatalf("omitted apks must clear the field: %s", raw)
+	}
+
 	expectOK(t, post(srv, "about_config_set", `{"qq_group":"123","website":"https://w"}`, bearer(admin)))
 	raw, _, _ = st.GetSetting(t.Context(), "about_config")
 	var about map[string]any
