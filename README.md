@@ -45,3 +45,9 @@ Web 端仅为管理后台，用于维护软件/分类/网盘推广链接和查�
 2. 导入 `schema.sql`
 3. 站点目录放本项目文件, PHP 8.5 + Nginx
 4. 数据库配置改 `config.php`
+5. 客户端公开配置放 `config.json`（`api_base` / `min_app_version` / `message` / `updated_at`）。
+   `config.php` 是服务端私密配置，`config.json` 是对外公开的，两者不要混用。
+
+## 客户端公开配置 `/config.json`
+App 启动时拉取，失败用本地缓存或内置默认。改 `api_base` 后 App 会清登录态要求重登。
+同内容也由 Go 网关（`ws/`）的 `/config.json` 路由提供，二选一部署即可。
