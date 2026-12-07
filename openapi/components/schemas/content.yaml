@@ -402,3 +402,84 @@ components:
         enabled:
           type: integer
           enum: [0, 1]
+    AppComment:
+      type: object
+      description: 一条软件评论。rating 未评分时为 null。
+      required: [id, user_id, nickname, avatar, rating, content, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        nickname:
+          type: string
+          description: users.nickname；空时回退 username；用户行已删除时为空串。
+        avatar:
+          type: string
+        rating:
+          type: [integer, 'null']
+          description: 1-5；未评分时为 null。
+        content:
+          type: string
+        created_at:
+          type: string
+          description: '"YYYY-MM-DD HH:MM:SS"；编辑评论会刷新为最后一次提交时间。'
+    AppCommentPage:
+      type: object
+      required: [list, total, avg_rating, my_comment]
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppComment'
+        total:
+          type: integer
+          description: 该软件未删除评论总数。
+        avg_rating:
+          type: number
+          description: 只统计 rating 非空的未删除评论，保留一位小数；没有评分时为 0。
+        my_comment:
+          oneOf:
+            - $ref: '#/components/schemas/AppComment'
+            - type: 'null'
+          description: 未登录固定 null；登录时是自己对该软件的未删除评论。
+    AdminAppComment:
+      type: object
+      description: 后台审核列表的一行（含已删除）。
+      required: [id, app_id, app_name, user_id, nickname, rating, content, created_at, is_deleted]
+      properties:
+        id:
+          type: integer
+        app_id:
+          type: integer
+        app_name:
+          type: string
+          description: apps.name；软件已删除时为空串。
+        user_id:
+          type: integer
+        nickname:
+          type: string
+        rating:
+          type: [integer, 'null']
+          description: 1-5；未评分时为 null。
+        content:
+          type: string
+        created_at:
+          type: string
+        is_deleted:
+          type: integer
+          enum: [0, 1]
+    AdminAppCommentPage:
+      type: object
+      required: [list, total, page, page_size]
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAppComment'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer

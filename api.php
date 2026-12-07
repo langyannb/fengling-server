@@ -3339,6 +3339,140 @@ try {
                 ->execute([(int)param('status', 0) === 1 ? 1 : 0, (int)param('id', 0)]);
             json_out(null);
 
+        // ============ 软件评论: 公开列表 + 登录发表/删除 + 后台审核 ============
+        case 'comments':
+            // 评论列表 (无需登录; 登录时附带自己对该软件的评论, 供前端显示「编辑」)
+            $appId = (int)param('app_id', 0);
+            if ($appId <= 0) json_error('参数错误');
+            $page = max(1, (int)param('page', 1));
+            $size = min(50, max(1, (int)param('page_size', 20)));
+            $commentItem = function (array $r): array {
+                return [
+                    'id'         => (int)$r['id'],
+                    'user_id'    => (int)$r['user_id'],
+                    'nickname'   => (string)$r['nickname'],
+                    'avatar'     => (string)$r['avatar'],
+                    'rating'     => $r['rating'] === null ? null : (int)$r['rating'],
+                    'content'    => (string)$r['content'],
+                    'created_at' => (string)$r['created_at'],
+                ];
+            };
+            $commentSelect = "SELECT c.id, c.user_id,
+                                     COALESCE(NULLIF(u.nickname, ''), u.username, '') AS nickname,
+                                     COALESCE(u.avatar, '') AS avatar,
+                                     c.rating, c.content, c.created_at
+                              FROM app_comments c LEFT JOIN users u ON u.id = c.user_id";
+            $st = db()->prepare('SELECT COUNT(*) FROM app_comments WHERE app_id = ? AND is_deleted = 0');
+            $st->execute([$appId]);
+            $total = (int)$st->fetchColumn();
+            $st = db()->prepare($commentSelect . ' WHERE c.app_id = ? AND c.is_deleted = 0
+                                 ORDER BY c.id DESC LIMIT ' . (($page - 1) * $size) . ', ' . $size);
+            $st->execute([$appId]);
+            $list = array_map($commentItem, $st->fetchAll());
+            $st = db()->prepare('SELECT COALESCE(ROUND(AVG(rating), 1), 0) FROM app_comments
+                                 WHERE app_id = ? AND is_deleted = 0 AND rating IS NOT NULL');
+            $st->execute([$appId]);
+            $avgRating = (float)$st->fetchColumn();
+            $mine = null;
+            $me = current_user();
+            if ($me) {
+                $st = db()->prepare($commentSelect . ' WHERE c.app_id = ? AND c.user_id = ? AND c.is_deleted = 0
+                                     ORDER BY c.id DESC LIMIT 1');
+                $st->execute([$appId, (int)$me['id']]);
+                if ($row = $st->fetch()) $mine = $commentItem($row);
+            }
+            json_out(['list' => $list, 'total' => $total, 'avg_rating' => $avgRating, 'my_comment' => $mine]);
+
+        case 'comment_add':
+            // 发表/更新自己的评论: 同一用户同一软件只保留一条 (UPSERT)
+            $me = current_user_or_401();
+            $appId = (int)param('app_id', 0);
+            if ($appId <= 0) json_error('参数错误');
+            $st = db()->prepare('SELECT 1 FROM apps WHERE id = ?');
+            $st->execute([$appId]);
+            if (!$st->fetch()) json_error('软件不存在');
+            $content = trim((string)param('content', ''));
+            if ($content === '') json_error('评论内容不能为空');
+            if (mb_strlen($content) > 1000) json_error('评论内容不能超过 1000 字');
+            // 评分可选; 传了就必须是 1-5
+            $rating = null;
+            if (has_param('rating') && param('rating') !== '' && param('rating') !== null) {
+                $rating = (int)param('rating', 0);
+                if ($rating < 1 || $rating > 5) json_error('评分必须是 1-5');
+            }
+            // 同一用户 60 秒内只能提交一次 (编辑也算); created_at 记录最后一次提交时间
+            $st = db()->prepare('SELECT 1 FROM app_comments
+                                 WHERE user_id = ? AND created_at > (NOW() - INTERVAL 60 SECOND) LIMIT 1');
+            $st->execute([(int)$me['id']]);
+            if ($st->fetch()) json_error('提交太频繁，请稍后再试', 429);
+            db()->prepare('INSERT INTO app_comments (app_id, user_id, rating, content, created_at)
+                           VALUES (?, ?, ?, ?, NOW())
+                           ON DUPLICATE KEY UPDATE rating = VALUES(rating), content = VALUES(content),
+                                                   is_deleted = 0, created_at = NOW(),
+                                                   id = LAST_INSERT_ID(id)')
+                ->execute([$appId, (int)$me['id'], $rating, $content]);
+            json_out(['id' => (int)db()->lastInsertId()]);
+
+        case 'comment_delete':
+            // 删除评论: 本人或管理员; 软删除
+            $me = current_user_or_401();
+            $id = (int)param('id', 0);
+            if ($id <= 0) json_error('参数错误');
+            $st = db()->prepare('SELECT user_id FROM app_comments WHERE id = ?');
+            $st->execute([$id]);
+            $row = $st->fetch();
+            if (!$row) json_error('评论不存在');
+            if ((int)$row['user_id'] !== (int)$me['id'] && ($me['role'] ?? '') !== 'admin') {
+                json_error('没有权限删除该评论', 403);
+            }
+            db()->prepare('UPDATE app_comments SET is_deleted = 1 WHERE id = ?')->execute([$id]);
+            json_out(null);
+
+        case 'comment_admin_list':
+            // 评论审核列表 (管理端; 含已删除, 支持 app_id / keyword 筛选)
+            require_admin();
+            $appId = (int)param('app_id', 0);
+            $keyword = trim((string)param('keyword', ''));
+            $page = max(1, (int)param('page', 1));
+            $size = min(100, max(1, (int)param('page_size', 20)));
+            $where = [];
+            $args = [];
+            if ($appId > 0) {
+                $where[] = 'c.app_id = ?';
+                $args[] = $appId;
+            }
+            if ($keyword !== '') {
+                $where[] = '(c.content LIKE ? OR u.nickname LIKE ? OR u.username LIKE ?)';
+                $like = '%' . $keyword . '%';
+                array_push($args, $like, $like, $like);
+            }
+            $wsql = $where ? (' WHERE ' . implode(' AND ', $where)) : '';
+            $st = db()->prepare('SELECT COUNT(*) FROM app_comments c LEFT JOIN users u ON u.id = c.user_id' . $wsql);
+            $st->execute($args);
+            $total = (int)$st->fetchColumn();
+            $st = db()->prepare("SELECT c.id, c.app_id, COALESCE(a.name, '') AS app_name, c.user_id,
+                                        COALESCE(NULLIF(u.nickname, ''), u.username, '') AS nickname,
+                                        c.rating, c.content, c.created_at, c.is_deleted
+                                 FROM app_comments c
+                                 LEFT JOIN users u ON u.id = c.user_id
+                                 LEFT JOIN apps a ON a.id = c.app_id" . $wsql .
+                                ' ORDER BY c.id DESC LIMIT ' . (($page - 1) * $size) . ', ' . $size);
+            $st->execute($args);
+            $list = array_map(function (array $r): array {
+                return [
+                    'id'         => (int)$r['id'],
+                    'app_id'     => (int)$r['app_id'],
+                    'app_name'   => (string)$r['app_name'],
+                    'user_id'    => (int)$r['user_id'],
+                    'nickname'   => (string)$r['nickname'],
+                    'rating'     => $r['rating'] === null ? null : (int)$r['rating'],
+                    'content'    => (string)$r['content'],
+                    'created_at' => (string)$r['created_at'],
+                    'is_deleted' => (int)$r['is_deleted'],
+                ];
+            }, $st->fetchAll());
+            json_out(['list' => $list, 'total' => $total, 'page' => $page, 'page_size' => $size]);
+
         // ============ UC 网盘: 扫码登录 + 分享解析 ============
         case 'uc_status':
             require_admin();

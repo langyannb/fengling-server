@@ -3,7 +3,7 @@ info:
   title: 风铃分享库 PHP API
   version: '1.0.0'
   description: |
-    现有 PHP 后端（fengling-server/api.php，136 个 action）的接口契约，供 Go 后端重写与 Flutter 客户端 M1 使用。
+    现有 PHP 后端（fengling-server/api.php，140 个 action）的接口契约，供 Go 后端重写与 Flutter 客户端 M1 使用。
 
     **Path 与真实 URL 的映射**：本文件里每个 path 形如 `/api.php/<action>`，只是逻辑标识；
     真实请求是 `<server>/api.php?action=<action>`（action 即 path 最后一段）。
@@ -306,6 +306,14 @@ paths:
     $ref: 'paths/content.yaml#/paths/~1api.php~1harm_report_delete'
   /api.php/harm_report_status:
     $ref: 'paths/content.yaml#/paths/~1api.php~1harm_report_status'
+  /api.php/comments:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1comments'
+  /api.php/comment_add:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1comment_add'
+  /api.php/comment_delete:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1comment_delete'
+  /api.php/comment_admin_list:
+    $ref: 'paths/content.yaml#/paths/~1api.php~1comment_admin_list'
   /api.php/uc_status:
     $ref: 'paths/uc.yaml#/paths/~1api.php~1uc_status'
   /api.php/uc_qr_create:
@@ -380,6 +388,14 @@ components:
       $ref: 'components/schemas/content.yaml#/components/schemas/StatsTopApp'
     Stats:
       $ref: 'components/schemas/content.yaml#/components/schemas/Stats'
+    AppComment:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AppComment'
+    AppCommentPage:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AppCommentPage'
+    AdminAppComment:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AdminAppComment'
+    AdminAppCommentPage:
+      $ref: 'components/schemas/content.yaml#/components/schemas/AdminAppCommentPage'
     AboutConfig:
       $ref: 'components/schemas/content.yaml#/components/schemas/AboutConfig'
     VersionInfo:
