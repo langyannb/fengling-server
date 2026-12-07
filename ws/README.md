@@ -10,6 +10,7 @@
   - HTTP/PHP 等其他写入方：`POST /internal/publish` 通知 Hub
 - `read` 已读回执（写 `social_pm_reads` / `social_reads`）
 - `typing` 输入中（只走内存，不落库）
+- `recall` 撤回事件（群成员 / 私聊双方，见 `kind=recall`）
 
 ## 运行
 
@@ -34,6 +35,15 @@ curl -fsS -X POST http://127.0.0.1:9101/internal/publish \
   -d '{"kind":"group","id":12345}'
 # kind=pm 时 id 是 social_pm_messages.id
 ```
+
+撤回用 `kind=recall`，`group_id` 与 `conv_id` 二选一，`user_id` 是操作人：
+
+```bash
+-d '{"kind":"recall","id":12345,"group_id":3,"user_id":1}'
+-d '{"kind":"recall","id":12345,"conv_id":1,"user_id":1}'
+```
+
+撤回只推给有权看到该消息的人（当前群成员 / 私聊双方），不广播全站，也不改游标。
 
 Hub 按 id 读一行、校验未撤回，然后 fanout；同一连接用游标去重，重复通知不会重复推送。
 `FENGLING_WS_NOTIFY_TOKEN` 为空时该端点返回 503，只有 WS 发送的消息会实时推送。
@@ -61,6 +71,8 @@ Hub 按 id 读一行、校验未撤回，然后 fanout；同一连接用游标�
 {"type":"ack","data":{"client_msg_id":"uuid","id":10,"conv_id":1,"created_at":"..."}}
 {"type":"read","data":{"conv_id":1,"last_read_id":10}}
 {"type":"typing","data":{"conv_id":1}}
+{"type":"recall","data":{"message_id":10,"group_id":3,"user_id":1}}
+{"type":"recall","data":{"message_id":10,"conv_id":1,"user_id":2}}
 {"type":"ping","data":{}}
 {"type":"error","code":401,"msg":"登录已失效"}
 ```

@@ -33,6 +33,7 @@ func (a *api) recall(c *httpapi.Ctx) error {
 	if err := a.pm.RecallPMMessage(ctx, id, c.User.ID); err != nil {
 		return internal(c, err)
 	}
+	a.notifier.RecallPM(ctx, id, meta.ConvID, c.User.ID)
 	c.OK(map[string]any{"ok": true})
 	return nil
 }

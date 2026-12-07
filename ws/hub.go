@@ -82,8 +82,25 @@ func (c *Client) close() {
 	})
 }
 
+// HubStore is the store surface the hub needs; *Store implements it.
+type HubStore interface {
+	UserID(ctx context.Context, token string) (int, error)
+	PmMaxID(ctx context.Context) (int64, error)
+	GroupMaxID(ctx context.Context) (int64, error)
+	PmByID(ctx context.Context, id int64) (*PmMsg, error)
+	GroupByID(ctx context.Context, id int64) (*GroupMsg, error)
+	GroupMembers(ctx context.Context, groupID int) (map[int]bool, error)
+	ConvUsers(ctx context.Context, convID int) ([]int, error)
+	PmPeer(ctx context.Context, convID, me int) (int, error)
+	IsMuted(ctx context.Context, userID, groupID int) bool
+	SetPmRead(ctx context.Context, userID, convID int, lastID int64) error
+	SetGroupRead(ctx context.Context, userID, groupID int, lastID int64) error
+	LookupClientMsg(ctx context.Context, userID int, clientMsgID string) (*ClientMsg, error)
+	SaveClientMsg(ctx context.Context, userID int, clientMsgID string, m ClientMsg) error
+}
+
 type Hub struct {
-	store *Store
+	store HubStore
 	gw    *Gateway
 
 	mu      sync.RWMutex
@@ -91,7 +108,7 @@ type Hub struct {
 	byUser  map[int]map[*Client]struct{}
 }
 
-func NewHub(store *Store, gw *Gateway) *Hub {
+func NewHub(store HubStore, gw *Gateway) *Hub {
 	return &Hub{
 		store:   store,
 		gw:      gw,
@@ -216,7 +233,7 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		ServerTime:   nowUnix(),
 		HeartbeatSec: heartbeatSec,
 		Cursor:       Cursor{PmID: pmCursor, GroupID: groupCursor},
-		Features:     []string{"send_ack", "read", "typing"},
+		Features:     []string{"send_ack", "read", "typing", "recall"},
 	}))
 	go c.writePump()
 	c.readPump()
@@ -438,9 +455,32 @@ func (h *Hub) PublishByID(ctx context.Context, kind string, id int64) error {
 	}
 }
 
+// PublishRecall fans a recall out to the users allowed to see the message:
+// current group members, or both sides of a private conversation. It bypasses
+// the per-connection message cursors because a recall is not a new message.
+func (h *Hub) PublishRecall(ctx context.Context, ev RecallEvent) error {
+	payload := frame("recall", ev)
+	switch {
+	case ev.GroupID > 0:
+		h.sendGroup(ev.GroupID, payload, 0)
+	case ev.ConvID > 0:
+		users, err := h.store.ConvUsers(ctx, ev.ConvID)
+		if err != nil {
+			return err
+		}
+		for _, uid := range users {
+			h.sendUser(uid, payload, nil)
+		}
+	}
+	return nil
+}
+
 type publishRequest struct {
-	Kind string `json:"kind"`
-	ID   int64  `json:"id"`
+	Kind    string `json:"kind"`
+	ID      int64  `json:"id"`
+	GroupID int    `json:"group_id,omitempty"`
+	ConvID  int    `json:"conv_id,omitempty"`
+	UserID  int    `json:"user_id,omitempty"`
 }
 
 // HandlePublish is the internal hook a writer (PHP today, Go later) calls
@@ -466,13 +506,23 @@ func (h *Hub) HandlePublish(notifyToken string) http.HandlerFunc {
 			http.Error(w, `{"error":"need kind and positive id"}`, http.StatusBadRequest)
 			return
 		}
-		if req.Kind != "pm" && req.Kind != "group" {
-			http.Error(w, `{"error":"kind must be pm or group"}`, http.StatusBadRequest)
+		if req.Kind != "pm" && req.Kind != "group" && req.Kind != "recall" {
+			http.Error(w, `{"error":"kind must be pm, group or recall"}`, http.StatusBadRequest)
+			return
+		}
+		if req.Kind == "recall" && req.GroupID <= 0 && req.ConvID <= 0 {
+			http.Error(w, `{"error":"recall needs group_id or conv_id"}`, http.StatusBadRequest)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		if err := h.PublishByID(ctx, req.Kind, req.ID); err != nil {
+		var err error
+		if req.Kind == "recall" {
+			err = h.PublishRecall(ctx, RecallEvent{MessageID: req.ID, GroupID: req.GroupID, ConvID: req.ConvID, UserID: req.UserID})
+		} else {
+			err = h.PublishByID(ctx, req.Kind, req.ID)
+		}
+		if err != nil {
 			if errors.Is(err, errPublishNotFound) {
 				http.Error(w, `{"error":"message not found"}`, http.StatusNotFound)
 				return

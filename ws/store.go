@@ -129,6 +129,15 @@ func (s *Store) GroupMembers(ctx context.Context, groupID int) (map[int]bool, er
 	return out, rows.Err()
 }
 
+// ConvUsers returns both sides of a private conversation.
+func (s *Store) ConvUsers(ctx context.Context, convID int) ([]int, error) {
+	var a, b int
+	if err := s.db.QueryRowContext(ctx, `SELECT user_a, user_b FROM social_pms WHERE id = ?`, convID).Scan(&a, &b); err != nil {
+		return nil, err
+	}
+	return []int{a, b}, nil
+}
+
 func (s *Store) PmPeer(ctx context.Context, convID, me int) (int, error) {
 	var a, b int
 	err := s.db.QueryRowContext(ctx, `SELECT user_a, user_b FROM social_pms WHERE id = ?`, convID).Scan(&a, &b)

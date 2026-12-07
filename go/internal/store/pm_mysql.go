@@ -290,8 +290,8 @@ func (m *MySQL) UpdateConversationLast(ctx context.Context, convID, messageID in
 func (m *MySQL) GetPMMessageMeta(ctx context.Context, id int64) (*MessageMeta, error) {
 	var meta MessageMeta
 	err := m.db.QueryRowContext(ctx,
-		"SELECT id, from_user, COALESCE(is_recalled, 0), created_at FROM social_pm_messages WHERE id = ?", id).
-		Scan(&meta.ID, &meta.UserID, &meta.IsRecalled, &meta.CreatedAt)
+		"SELECT id, conv_id, from_user, COALESCE(is_recalled, 0), created_at FROM social_pm_messages WHERE id = ?", id).
+		Scan(&meta.ID, &meta.ConvID, &meta.UserID, &meta.IsRecalled, &meta.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

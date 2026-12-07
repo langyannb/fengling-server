@@ -94,6 +94,15 @@ type TypingEvent struct {
 	UserID  int `json:"user_id"`
 }
 
+// RecallEvent announces that one message was withdrawn. Group recalls carry
+// GroupID, private recalls ConvID; UserID is whoever recalled it.
+type RecallEvent struct {
+	MessageID int64 `json:"message_id"`
+	ConvID    int   `json:"conv_id,omitempty"`
+	GroupID   int   `json:"group_id,omitempty"`
+	UserID    int   `json:"user_id"`
+}
+
 type PmMsg struct {
 	ID            int64  `json:"id"`
 	ConvID        int    `json:"conv_id"`

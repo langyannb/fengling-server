@@ -33,6 +33,7 @@ func (a *api) recall(c *httpapi.Ctx) error {
 	if err := a.social.RecallMessage(ctx, id, c.User.ID); err != nil {
 		return internal(c, err)
 	}
+	a.notifier.RecallGroup(ctx, id, meta.GroupID, c.User.ID)
 	c.OK(map[string]any{"ok": true})
 	return nil
 }

@@ -614,7 +614,7 @@ func (m *Memory) GetMessageMeta(_ context.Context, id int64) (*MessageMeta, erro
 	defer m.mu.Unlock()
 	for _, msg := range m.groupMessages {
 		if msg.ID == id {
-			return &MessageMeta{ID: msg.ID, UserID: msg.UserID, IsRecalled: msg.IsRecalled, CreatedAt: msg.CreatedAt}, nil
+			return &MessageMeta{ID: msg.ID, GroupID: msg.GroupID, UserID: msg.UserID, IsRecalled: msg.IsRecalled, CreatedAt: msg.CreatedAt}, nil
 		}
 	}
 	return nil, nil

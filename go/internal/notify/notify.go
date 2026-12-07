@@ -5,6 +5,7 @@ package notify
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -40,12 +41,41 @@ func (n *Notifier) PM(ctx context.Context, msgID int64) {
 	n.publish(ctx, "pm", msgID)
 }
 
+// publishBody is the wire shape of POST /internal/publish.
+type publishBody struct {
+	Kind    string `json:"kind"`
+	ID      int64  `json:"id"`
+	GroupID int64  `json:"group_id,omitempty"`
+	ConvID  int64  `json:"conv_id,omitempty"`
+	UserID  int64  `json:"user_id,omitempty"`
+}
+
 func (n *Notifier) publish(ctx context.Context, kind string, msgID int64) {
+	n.post(ctx, publishBody{Kind: kind, ID: msgID})
+}
+
+// RecallGroup tells the gateway that a group message was recalled; it fans the
+// event out to current group members only.
+func (n *Notifier) RecallGroup(ctx context.Context, msgID, groupID, userID int64) {
+	n.post(ctx, publishBody{Kind: "recall", ID: msgID, GroupID: groupID, UserID: userID})
+}
+
+// RecallPM tells the gateway that a private message was recalled; both sides
+// of the conversation receive the event.
+func (n *Notifier) RecallPM(ctx context.Context, msgID, convID, userID int64) {
+	n.post(ctx, publishBody{Kind: "recall", ID: msgID, ConvID: convID, UserID: userID})
+}
+
+func (n *Notifier) post(ctx context.Context, body publishBody) {
 	if n == nil {
 		return
 	}
-	body := []byte(fmt.Sprintf(`{"kind":"%s","id":%d}`, kind, msgID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.url, bytes.NewReader(body))
+	raw, err := json.Marshal(body)
+	if err != nil {
+		n.warn("marshal", err)
+		return
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.url, bytes.NewReader(raw))
 	if err != nil {
 		n.warn("build request", err)
 		return

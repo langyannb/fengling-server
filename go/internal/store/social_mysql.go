@@ -670,8 +670,8 @@ func (m *MySQL) InsertSystemMessage(ctx context.Context, groupID, userID int64, 
 func (m *MySQL) GetMessageMeta(ctx context.Context, id int64) (*MessageMeta, error) {
 	var meta MessageMeta
 	err := m.db.QueryRowContext(ctx,
-		"SELECT id, user_id, COALESCE(is_recalled, 0), created_at FROM social_messages WHERE id = ?", id).
-		Scan(&meta.ID, &meta.UserID, &meta.IsRecalled, &meta.CreatedAt)
+		"SELECT id, group_id, user_id, COALESCE(is_recalled, 0), created_at FROM social_messages WHERE id = ?", id).
+		Scan(&meta.ID, &meta.GroupID, &meta.UserID, &meta.IsRecalled, &meta.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

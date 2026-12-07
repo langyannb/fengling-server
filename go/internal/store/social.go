@@ -215,6 +215,8 @@ type SocialStore interface {
 // MessageMeta is what social_recall needs before touching a message.
 type MessageMeta struct {
 	ID         int64
+	GroupID    int64
+	ConvID     int64
 	UserID     int64
 	IsRecalled int64
 	CreatedAt  string

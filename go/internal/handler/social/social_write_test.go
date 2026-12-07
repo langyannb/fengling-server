@@ -481,3 +481,43 @@ func TestSocialSendPublishesToWS(t *testing.T) {
 		t.Fatalf("publish body/header = %q / %q", bodies[0], tokens[0])
 	}
 }
+
+func TestSocialRecallPublishesToWS(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		bodies []string
+	)
+	ws := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(raw))
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ws.Close()
+
+	srv, st := setup(t, ws.URL, "secret")
+	alice, token := seedUser(t, st, "alice", "user", "Alice")
+	gid := st.AddGroup(store.Group{Name: "G", IsActive: 1})
+	st.AddGroupMember(gid, alice, "member", "")
+	e := expectOK(t, post(srv, "social_send", `{"group_id":`+itoa(gid)+`,"content":"bye"}`, bearer(token)))
+	var sent struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.Unmarshal(e.Data, &sent)
+
+	mu.Lock()
+	bodies = bodies[:0] // drop the send publish, keep only the recall one
+	mu.Unlock()
+	expectOK(t, post(srv, "social_recall", `{"id":`+itoa(sent.ID)+`}`, bearer(token)))
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 1 {
+		t.Fatalf("publish calls = %d, want 1", len(bodies))
+	}
+	want := `{"kind":"recall","id":` + itoa(sent.ID) + `,"group_id":` + itoa(gid) + `,"user_id":` + itoa(alice) + `}`
+	if bodies[0] != want {
+		t.Fatalf("recall publish = %s, want %s", bodies[0], want)
+	}
+}

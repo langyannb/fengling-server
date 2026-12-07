@@ -293,7 +293,7 @@ func (m *Memory) GetPMMessageMeta(_ context.Context, id int64) (*MessageMeta, er
 	defer m.mu.Unlock()
 	for _, msg := range m.pmMessages {
 		if msg.ID == id {
-			return &MessageMeta{ID: msg.ID, UserID: msg.FromUser, IsRecalled: msg.IsRecalled, CreatedAt: msg.CreatedAt}, nil
+			return &MessageMeta{ID: msg.ID, ConvID: msg.ConvID, UserID: msg.FromUser, IsRecalled: msg.IsRecalled, CreatedAt: msg.CreatedAt}, nil
 		}
 	}
 	return nil, nil
