@@ -42,7 +42,12 @@ declare module "@elegant-router/types" {
     "manage_banners": "/manage/banners";
     "manage_categories": "/manage/categories";
     "manage_contributors": "/manage/contributors";
+    "manage_groups": "/manage/groups";
+    "manage_lottery": "/manage/lottery";
+    "manage_messages": "/manage/messages";
     "manage_notice": "/manage/notice";
+    "manage_notifications": "/manage/notifications";
+    "manage_pms": "/manage/pms";
     "manage_users": "/manage/users";
     "manage_version": "/manage/version";
   };
@@ -122,7 +127,12 @@ declare module "@elegant-router/types" {
     | "manage_banners"
     | "manage_categories"
     | "manage_contributors"
+    | "manage_groups"
+    | "manage_lottery"
+    | "manage_messages"
     | "manage_notice"
+    | "manage_notifications"
+    | "manage_pms"
     | "manage_users"
     | "manage_version"
   >;

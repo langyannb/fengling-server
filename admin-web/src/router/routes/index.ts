@@ -94,6 +94,56 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_groups',
+        path: '/manage/groups',
+        component: 'view.manage_groups',
+        meta: {
+          title: 'manage_groups',
+          i18nKey: 'route.manage_groups',
+          icon: 'mdi:account-group-outline'
+        }
+      },
+      {
+        name: 'manage_messages',
+        path: '/manage/messages',
+        component: 'view.manage_messages',
+        meta: {
+          title: 'manage_messages',
+          i18nKey: 'route.manage_messages',
+          icon: 'mdi:message-text-outline'
+        }
+      },
+      {
+        name: 'manage_pms',
+        path: '/manage/pms',
+        component: 'view.manage_pms',
+        meta: {
+          title: 'manage_pms',
+          i18nKey: 'route.manage_pms',
+          icon: 'mdi:message-lock-outline'
+        }
+      },
+      {
+        name: 'manage_notifications',
+        path: '/manage/notifications',
+        component: 'view.manage_notifications',
+        meta: {
+          title: 'manage_notifications',
+          i18nKey: 'route.manage_notifications',
+          icon: 'mdi:bell-outline'
+        }
+      },
+      {
+        name: 'manage_lottery',
+        path: '/manage/lottery',
+        component: 'view.manage_lottery',
+        meta: {
+          title: 'manage_lottery',
+          i18nKey: 'route.manage_lottery',
+          icon: 'mdi:ticket-confirmation-outline'
+        }
+      },
+      {
         name: 'manage_apps_edit',
         path: '/manage/apps/:id/edit',
         component: 'view.manage_apps_edit',

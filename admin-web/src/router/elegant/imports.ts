@@ -24,7 +24,12 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   manage_banners: () => import("@/views/manage/banners/index.vue"),
   manage_categories: () => import("@/views/manage/categories/index.vue"),
   manage_contributors: () => import("@/views/manage/contributors/index.vue"),
+  manage_groups: () => import("@/views/manage/groups/index.vue"),
+  manage_lottery: () => import("@/views/manage/lottery/index.vue"),
+  manage_messages: () => import("@/views/manage/messages/index.vue"),
   manage_notice: () => import("@/views/manage/notice/index.vue"),
+  manage_notifications: () => import("@/views/manage/notifications/index.vue"),
+  manage_pms: () => import("@/views/manage/pms/index.vue"),
   manage_users: () => import("@/views/manage/users/index.vue"),
   manage_version: () => import("@/views/manage/version/index.vue"),
 };

@@ -1,0 +1,76 @@
+import { request } from '../request';
+
+/** 群组 */
+export function fetchGetGroups(params: Api.Social.PageQuery) {
+  return request<Api.Social.GroupList>({ url: '/admin/groups', method: 'get', params });
+}
+
+export function fetchUpdateGroup(id: number, data: Api.Social.GroupPayload) {
+  return request<Api.Social.Group>({ url: `/admin/groups/${id}`, method: 'put', data });
+}
+
+export function fetchDeleteGroup(id: number) {
+  return request<boolean>({ url: `/admin/groups/${id}`, method: 'delete' });
+}
+
+/** 群消息 */
+export function fetchGetGroupMessages(params: Api.Social.PageQuery & { group_id?: number | null }) {
+  return request<Api.Social.MessageList>({ url: '/admin/group-messages', method: 'get', params });
+}
+
+export function fetchDeleteGroupMessage(id: number) {
+  return request<boolean>({ url: `/admin/group-messages/${id}`, method: 'delete' });
+}
+
+/** 私聊 */
+export function fetchGetPms(params: Api.Social.PageQuery) {
+  return request<Api.Social.PmList>({ url: '/admin/pms', method: 'get', params });
+}
+
+export function fetchGetPmMessages(id: number, params: { page: number; pageSize: number }) {
+  return request<Api.Social.PmMessageList>({ url: `/admin/pms/${id}/messages`, method: 'get', params });
+}
+
+/** 通知 */
+export function fetchGetNotifications(params: Api.Social.PageQuery & { type?: string }) {
+  return request<Api.Social.NotificationList>({ url: '/admin/notifications', method: 'get', params });
+}
+
+export function fetchCreateNotification(data: Api.Social.NotificationPayload) {
+  return request<{ inserted: number }>({ url: '/admin/notifications', method: 'post', data });
+}
+
+export function fetchDeleteNotification(id: number) {
+  return request<boolean>({ url: `/admin/notifications/${id}`, method: 'delete' });
+}
+
+/** 抽奖 */
+export function fetchGetPrizes() {
+  return request<Api.Social.Prize[]>({ url: '/admin/lottery/prizes', method: 'get' });
+}
+
+export function fetchGetLotteryCodes(params: {
+  page: number;
+  pageSize: number;
+  prize_id?: number | null;
+  used?: number | null;
+  keyword?: string;
+}) {
+  return request<Api.Social.CodeList>({ url: '/admin/lottery/codes', method: 'get', params });
+}
+
+export function fetchImportLotteryCodes(prizeId: number, codes: string) {
+  return request<{ inserted: number; duplicated: number; total: number }>({
+    url: '/admin/lottery/codes/import',
+    method: 'post',
+    data: { prize_id: prizeId, codes }
+  });
+}
+
+export function fetchDeleteLotteryCode(id: number) {
+  return request<boolean>({ url: `/admin/lottery/codes/${id}`, method: 'delete' });
+}
+
+export function fetchGetLotteryDraws(params: { page: number; pageSize: number; prize_id?: number | null }) {
+  return request<Api.Social.DrawList>({ url: '/admin/lottery/draws', method: 'get', params });
+}

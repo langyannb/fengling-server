@@ -6,6 +6,11 @@ use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\AdminBannerController;
 use App\Http\Controllers\Api\AdminCategoryController;
 use App\Http\Controllers\Api\AdminContributorController;
+use App\Http\Controllers\Api\AdminGroupController;
+use App\Http\Controllers\Api\AdminGroupMessageController;
+use App\Http\Controllers\Api\AdminLotteryController;
+use App\Http\Controllers\Api\AdminNotificationController;
+use App\Http\Controllers\Api\AdminPmController;
 use App\Http\Controllers\Api\AdminNoticeController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminVersionController;
@@ -46,6 +51,26 @@ Route::prefix('admin')->group(function () {
         Route::post('contributors', [AdminContributorController::class, 'store']);
         Route::put('contributors/{id}', [AdminContributorController::class, 'update'])->whereNumber('id');
         Route::delete('contributors/{id}', [AdminContributorController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('groups', [AdminGroupController::class, 'index']);
+        Route::put('groups/{id}', [AdminGroupController::class, 'update'])->whereNumber('id');
+        Route::delete('groups/{id}', [AdminGroupController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('group-messages', [AdminGroupMessageController::class, 'index']);
+        Route::delete('group-messages/{id}', [AdminGroupMessageController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('pms', [AdminPmController::class, 'index']);
+        Route::get('pms/{id}/messages', [AdminPmController::class, 'messages'])->whereNumber('id');
+
+        Route::get('notifications', [AdminNotificationController::class, 'index']);
+        Route::post('notifications', [AdminNotificationController::class, 'store']);
+        Route::delete('notifications/{id}', [AdminNotificationController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('lottery/prizes', [AdminLotteryController::class, 'prizes']);
+        Route::get('lottery/codes', [AdminLotteryController::class, 'codes']);
+        Route::post('lottery/codes/import', [AdminLotteryController::class, 'importCodes']);
+        Route::delete('lottery/codes/{id}', [AdminLotteryController::class, 'deleteCode'])->whereNumber('id');
+        Route::get('lottery/draws', [AdminLotteryController::class, 'draws']);
 
         Route::get('users', [AdminUserController::class, 'index']);
         Route::put('users/{id}', [AdminUserController::class, 'update'])->whereNumber('id');

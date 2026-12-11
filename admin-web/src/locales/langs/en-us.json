@@ -306,7 +306,12 @@
     "manage_notice": "Notice",
     "manage_about": "About",
     "manage_contributors": "Contributors",
-    "manage_users": "Users"
+    "manage_users": "Users",
+    "manage_groups": "Groups",
+    "manage_messages": "Group Messages",
+    "manage_pms": "Private Chats",
+    "manage_notifications": "Notifications",
+    "manage_lottery": "Lottery"
   },
   "page": {
     "login": {

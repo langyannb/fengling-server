@@ -109,12 +109,57 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_groups',
+        path: '/manage/groups',
+        component: 'view.manage_groups',
+        meta: {
+          title: 'manage_groups',
+          i18nKey: 'route.manage_groups'
+        }
+      },
+      {
+        name: 'manage_lottery',
+        path: '/manage/lottery',
+        component: 'view.manage_lottery',
+        meta: {
+          title: 'manage_lottery',
+          i18nKey: 'route.manage_lottery'
+        }
+      },
+      {
+        name: 'manage_messages',
+        path: '/manage/messages',
+        component: 'view.manage_messages',
+        meta: {
+          title: 'manage_messages',
+          i18nKey: 'route.manage_messages'
+        }
+      },
+      {
         name: 'manage_notice',
         path: '/manage/notice',
         component: 'view.manage_notice',
         meta: {
           title: 'manage_notice',
           i18nKey: 'route.manage_notice'
+        }
+      },
+      {
+        name: 'manage_notifications',
+        path: '/manage/notifications',
+        component: 'view.manage_notifications',
+        meta: {
+          title: 'manage_notifications',
+          i18nKey: 'route.manage_notifications'
+        }
+      },
+      {
+        name: 'manage_pms',
+        path: '/manage/pms',
+        component: 'view.manage_pms',
+        meta: {
+          title: 'manage_pms',
+          i18nKey: 'route.manage_pms'
         }
       },
       {

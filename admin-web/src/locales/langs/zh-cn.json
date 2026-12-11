@@ -306,7 +306,12 @@
     "manage_notice": "公告设置",
     "manage_about": "关于 / 联系",
     "manage_contributors": "投稿人",
-    "manage_users": "用户管理"
+    "manage_users": "用户管理",
+    "manage_groups": "群组管理",
+    "manage_messages": "群消息",
+    "manage_pms": "私聊管理",
+    "manage_notifications": "通知下发",
+    "manage_lottery": "抽奖管理"
   },
   "page": {
     "login": {
