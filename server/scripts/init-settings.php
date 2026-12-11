@@ -32,10 +32,13 @@ $str = static fn (array $data, string $key): string => isset($data[$key]) && is_
 $bit = static fn (array $data, string $key): string => array_key_exists($key, $data) ? (empty($data[$key]) ? '0' : '1') : '';
 
 $siteName = $str($about, 'app_name') ?: '风铃分享库';
+$contactEmail = (string) (DB::table('settings')->where('key', 'mail.from_address')->value('value')
+    ?: $env('SMTP_FROM_ADDRESS', $env('SMTP_USER')));
 
 $candidates = [
     'site.site_name' => $siteName,
     'site.site_url' => 'http://43.248.184.131:9845',
+    'site.contact_email' => $contactEmail,
 
     'register.enabled' => '1',
     'register.require_email' => '1',
@@ -70,17 +73,19 @@ $candidates = [
     'mail.from_address' => $env('SMTP_FROM_ADDRESS', $env('SMTP_USER')),
     'mail.from_name' => $env('SMTP_FROM_NAME', '风铃分享库'),
 
-    'links.app_name' => $str($about, 'app_name'),
+    // 客户端原先写死的值，旧站 about_config 没配时用这里兜底
+    'links.app_name' => $str($about, 'app_name') ?: '风铃分享库',
     'links.intro' => $str($about, 'intro'),
     'links.qq_group' => $str($about, 'qq_group'),
     'links.qq_channel' => $str($about, 'qq_channel'),
+    // qq_url 需腾讯生成的加群链接，群号在 links.qq_group；无官方链接就留空
     'links.qq_url' => $str($about, 'qq_url'),
     'links.website' => $str($about, 'website'),
-    'links.github' => $str($about, 'github'),
-    'links.feedback' => $str($about, 'feedback'),
+    'links.github' => $str($about, 'github') ?: 'https://github.com/langyannb/fengling-share',
+    'links.feedback' => $str($about, 'feedback') ?: 'https://github.com/langyannb/fengling-share/issues',
     'links.donate' => $str($about, 'donate'),
-    'links.banner_text' => $str($about, 'banner_text'),
-    'links.banner_sub' => $str($about, 'banner_sub'),
+    'links.banner_text' => $str($about, 'banner_text') ?: '风铃分享库',
+    'links.banner_sub' => $str($about, 'banner_sub') ?: '软件分享库 · Flutter 客户端',
 ];
 
 $filled = [];
