@@ -183,15 +183,20 @@ function handleClickMask() {
         <template v-if="showMobileSider">
           <div
             v-show="!siderCollapse"
-            class="fixed left-0 top-0 h-full w-full bg-[rgba(0,0,0,0.45)]"
-            style="z-index: 1000"
+            class="fixed left-0 w-full bg-[rgba(0,0,0,0.45)]"
+            :style="{ top: `${headerHeight}px`, height: `calc(100% - ${headerHeight}px)`, zIndex: 1000 }"
             @click="handleClickMask"
           ></div>
           <aside
             v-show="!siderCollapse"
-            class="fixed left-0 top-0 h-full bg-white"
+            class="fixed left-0 bg-white"
             :class="[commonClass, mobileSiderClass, style['layout-sider']]"
-            :style="{ zIndex: 1001, width: `${siderWidth}px` }"
+            :style="{
+              top: `${headerHeight}px`,
+              height: `calc(100% - ${headerHeight}px)`,
+              zIndex: 1001,
+              width: `${siderWidth}px`
+            }"
           >
             <slot name="sider"></slot>
           </aside>
