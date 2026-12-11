@@ -4,5 +4,6 @@ export * from './content';
 export * from './people';
 export * from './social';
 export * from './misc';
+export * from './settings';
 export * from './route';
 export * from './system-manage';

@@ -194,6 +194,16 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_settings',
+        path: '/manage/settings',
+        component: 'view.manage_settings',
+        meta: {
+          title: 'manage_settings',
+          i18nKey: 'route.manage_settings',
+          icon: 'mdi:cog-outline'
+        }
+      },
+      {
         name: 'manage_apps_edit',
         path: '/manage/apps/:id/edit',
         component: 'view.manage_apps_edit',

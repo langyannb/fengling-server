@@ -54,6 +54,7 @@ src/
 | 和谐反馈 | `/manage/harm-reports` | 筛选、状态更新、详情 |
 | UC 网盘 | `/manage/uc` | 扫码登录、分享解析、导入软件（写 apps + pan_links） |
 | 视频消息 | `/manage/video` | 视频开关/上限配置、群/私聊视频、打开、删除 |
+| 系统设置 | `/manage/settings` | 站点/注册/邮件/安全/上传/功能/链接 7 组，含测试邮件 |
 | 评论管理 | `/manage/comments` | 按软件/关键字筛选、纯文本展示、删除（软删） |
 
 ## API 约定
@@ -89,6 +90,8 @@ GET/PUT /api/admin/harm-reports[/{id}]
 GET /api/admin/uc/status
 POST /api/admin/uc/qr | qr/poll | resolve | import | logout
 GET/PUT /api/admin/video-config
+GET/PUT /api/admin/settings    POST /api/admin/settings/test-mail
+GET /config.json                                客户端公开配置（60s 缓存）
 GET/DELETE /api/admin/video-messages[/{source}/{id}]
 ```
 
@@ -108,6 +111,32 @@ GET/DELETE /api/admin/video-messages[/{source}/{id}]
 4. `src/router/routes/index.ts` 的 `appRoutes` 增加路由，`meta.i18nKey` 指向 `route.<name>`。
 5. `src/locales/langs/{zh-cn,en-us}.json` 增加 `route.<name>`。
 6. 不在 `elegant/` 下手改：views 目录变化后插件自动生成 `imports.ts`，自定义路由优先。
+
+## settings 分组
+
+键格式 `group.field`，读写同一张 `settings` 表；`App\Support\Settings` 负责默认值/类型/60s 缓存。
+
+| 组 | 字段 |
+|---|---|
+| `site` | site_name, site_logo, site_url, icp, footer_text, contact_email, min_app_version, maintenance_message |
+| `register` | enabled, require_email, require_captcha, username_min, username_max, password_min |
+| `mail` | enabled, host, port, secure, username, password(加密), from_address, from_name |
+| `security` | captcha_enabled, login_max_attempts, login_lock_seconds, send_code_interval, send_code_daily, send_code_ip_hourly |
+| `upload` | image_max_mb, image_max_width, image_quality, apk_max_mb, video_max_mb, video_total_mb, video_keep_days |
+| `feature` | video_enabled, comments_enabled, comments_need_review, lottery_enabled, social_enabled, harm_report_enabled |
+| `links` | qq_group, qq_channel, qq_url, website, github, feedback, donate, banner_text, banner_sub, app_name, intro |
+
+`mail.password` 用 Laravel `Crypt` 加密存储，接口只返回空串 + `_meta.mail_password_configured`。
+
+## 公开配置 config.json
+
+`GET /config.json`（Laravel，60s 缓存）输出客户端所需且不含敏感信息的字段。旧站根路径的静态副本用：
+
+```bash
+sh scripts/publish-config.sh http://43.248.184.131:9851
+```
+
+脚本会 curl 线上 `/config.json` 并写到服务器的 `/data/www/flfxk/config.json`（不改 api.php）。
 
 ## 冒烟测试
 

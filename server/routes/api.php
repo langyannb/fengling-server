@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\AdminLotteryController;
 use App\Http\Controllers\Api\AdminNotificationController;
 use App\Http\Controllers\Api\AdminPanLinkController;
 use App\Http\Controllers\Api\AdminPmController;
+use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\AdminUcController;
 use App\Http\Controllers\Api\AdminVideoMessageController;
 use App\Http\Controllers\Api\AdminNoticeController;
@@ -86,6 +87,10 @@ Route::prefix('admin')->group(function () {
         Route::post('lottery/codes/import', [AdminLotteryController::class, 'importCodes']);
         Route::delete('lottery/codes/{id}', [AdminLotteryController::class, 'deleteCode'])->whereNumber('id');
         Route::get('lottery/draws', [AdminLotteryController::class, 'draws']);
+
+        Route::get('settings', [AdminSettingsController::class, 'index']);
+        Route::put('settings', [AdminSettingsController::class, 'update']);
+        Route::post('settings/test-mail', [AdminSettingsController::class, 'testMail']);
 
         Route::get('crash-reports', [AdminCrashReportController::class, 'index']);
         Route::get('crash-reports/{id}', [AdminCrashReportController::class, 'show'])->whereNumber('id');

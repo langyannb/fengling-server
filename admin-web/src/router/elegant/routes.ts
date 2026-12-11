@@ -190,6 +190,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_settings',
+        path: '/manage/settings',
+        component: 'view.manage_settings',
+        meta: {
+          title: 'manage_settings',
+          i18nKey: 'route.manage_settings'
+        }
+      },
+      {
         name: 'manage_uc',
         path: '/manage/uc',
         component: 'view.manage_uc',

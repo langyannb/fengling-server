@@ -316,7 +316,8 @@
     "manage_harm-reports": "Harm Reports",
     "manage_uc": "UC Drive",
     "manage_video": "Videos",
-    "manage_comments": "Comments"
+    "manage_comments": "Comments",
+    "manage_settings": "Settings"
   },
   "page": {
     "login": {

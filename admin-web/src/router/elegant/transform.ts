@@ -197,6 +197,7 @@ const routeMap: RouteMap = {
   "manage_notice": "/manage/notice",
   "manage_notifications": "/manage/notifications",
   "manage_pms": "/manage/pms",
+  "manage_settings": "/manage/settings",
   "manage_uc": "/manage/uc",
   "manage_users": "/manage/users",
   "manage_version": "/manage/version",

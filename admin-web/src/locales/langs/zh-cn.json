@@ -316,7 +316,8 @@
     "manage_harm-reports": "和谐反馈",
     "manage_uc": "UC 网盘",
     "manage_video": "视频消息",
-    "manage_comments": "评论管理"
+    "manage_comments": "评论管理",
+    "manage_settings": "系统设置"
   },
   "page": {
     "login": {

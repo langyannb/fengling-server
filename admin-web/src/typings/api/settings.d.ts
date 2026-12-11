@@ -1,0 +1,87 @@
+declare namespace Api {
+  namespace Settings {
+    interface Site {
+      site_name: string;
+      site_logo: string;
+      site_url: string;
+      icp: string;
+      footer_text: string;
+      contact_email: string;
+      min_app_version: string;
+      maintenance_message: string;
+    }
+
+    interface Register {
+      enabled: boolean;
+      require_email: boolean;
+      require_captcha: boolean;
+      username_min: number;
+      username_max: number;
+      password_min: number;
+    }
+
+    interface Mail {
+      enabled: boolean;
+      host: string;
+      port: number;
+      secure: string;
+      username: string;
+      password: string;
+      from_address: string;
+      from_name: string;
+    }
+
+    interface Security {
+      captcha_enabled: boolean;
+      login_max_attempts: number;
+      login_lock_seconds: number;
+      send_code_interval: number;
+      send_code_daily: number;
+      send_code_ip_hourly: number;
+    }
+
+    interface Upload {
+      image_max_mb: number;
+      image_max_width: number;
+      image_quality: number;
+      apk_max_mb: number;
+      video_max_mb: number;
+      video_total_mb: number;
+      video_keep_days: number;
+    }
+
+    interface Feature {
+      video_enabled: boolean;
+      comments_enabled: boolean;
+      comments_need_review: boolean;
+      lottery_enabled: boolean;
+      social_enabled: boolean;
+      harm_report_enabled: boolean;
+    }
+
+    interface Links {
+      qq_group: string;
+      qq_channel: string;
+      qq_url: string;
+      website: string;
+      github: string;
+      feedback: string;
+      donate: string;
+      banner_text: string;
+      banner_sub: string;
+      app_name: string;
+      intro: string;
+    }
+
+    interface Data {
+      site: Site;
+      register: Register;
+      mail: Mail;
+      security: Security;
+      upload: Upload;
+      feature: Feature;
+      links: Links;
+      _meta: { mail_password_configured: boolean };
+    }
+  }
+}
