@@ -42,14 +42,18 @@ declare module "@elegant-router/types" {
     "manage_banners": "/manage/banners";
     "manage_categories": "/manage/categories";
     "manage_contributors": "/manage/contributors";
+    "manage_crash-reports": "/manage/crash-reports";
     "manage_groups": "/manage/groups";
+    "manage_harm-reports": "/manage/harm-reports";
     "manage_lottery": "/manage/lottery";
     "manage_messages": "/manage/messages";
     "manage_notice": "/manage/notice";
     "manage_notifications": "/manage/notifications";
     "manage_pms": "/manage/pms";
+    "manage_uc": "/manage/uc";
     "manage_users": "/manage/users";
     "manage_version": "/manage/version";
+    "manage_video": "/manage/video";
   };
 
   /**
@@ -127,14 +131,18 @@ declare module "@elegant-router/types" {
     | "manage_banners"
     | "manage_categories"
     | "manage_contributors"
+    | "manage_crash-reports"
     | "manage_groups"
+    | "manage_harm-reports"
     | "manage_lottery"
     | "manage_messages"
     | "manage_notice"
     | "manage_notifications"
     | "manage_pms"
+    | "manage_uc"
     | "manage_users"
     | "manage_version"
+    | "manage_video"
   >;
 
   /**

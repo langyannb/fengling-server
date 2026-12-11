@@ -188,14 +188,18 @@ const routeMap: RouteMap = {
   "manage_banners": "/manage/banners",
   "manage_categories": "/manage/categories",
   "manage_contributors": "/manage/contributors",
+  "manage_crash-reports": "/manage/crash-reports",
   "manage_groups": "/manage/groups",
+  "manage_harm-reports": "/manage/harm-reports",
   "manage_lottery": "/manage/lottery",
   "manage_messages": "/manage/messages",
   "manage_notice": "/manage/notice",
   "manage_notifications": "/manage/notifications",
   "manage_pms": "/manage/pms",
+  "manage_uc": "/manage/uc",
   "manage_users": "/manage/users",
-  "manage_version": "/manage/version"
+  "manage_version": "/manage/version",
+  "manage_video": "/manage/video"
 };
 
 /**

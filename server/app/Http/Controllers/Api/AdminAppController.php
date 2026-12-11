@@ -95,6 +95,11 @@ class AdminAppController extends Controller
             'description' => ['nullable', 'string'],
             'icon' => ['nullable', 'string', 'max:255'],
             'screenshots' => ['nullable'],
+            'is_new' => ['nullable', 'boolean'],
+            'is_featured' => ['nullable', 'boolean'],
+            'is_top' => ['nullable', 'boolean'],
+            'release_date' => ['nullable', 'date'],
+            'contributor_qq' => ['nullable', 'string', 'max:20'],
         ]);
 
         if (isset($data['screenshots']) && is_array($data['screenshots'])) {
@@ -154,6 +159,11 @@ class AdminAppController extends Controller
             'description' => $app->description,
             'screenshots' => $app->screenshots,
             'is_active' => $app->is_active,
+            'is_new' => (bool) $app->is_new,
+            'is_featured' => (bool) $app->is_featured,
+            'is_top' => (bool) $app->is_top,
+            'release_date' => $app->release_date ? (string) $app->release_date : '',
+            'contributor_qq' => (string) $app->contributor_qq,
             'updated_at' => (string) $app->updated_at,
         ];
     }

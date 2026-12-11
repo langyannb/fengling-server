@@ -22,6 +22,11 @@ declare namespace Api {
       description: string | null;
       screenshots: string | null;
       is_active: boolean;
+      is_new: boolean;
+      is_featured: boolean;
+      is_top: boolean;
+      release_date: string;
+      contributor_qq: string;
       updated_at: string;
     }
 
@@ -35,6 +40,11 @@ declare namespace Api {
       sort_order: number;
       description: string;
       is_active: boolean;
+      is_new: boolean;
+      is_featured: boolean;
+      is_top: boolean;
+      release_date: string;
+      contributor_qq: string;
       icon: string;
       screenshots: string;
     }

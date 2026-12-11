@@ -311,7 +311,11 @@
     "manage_messages": "Group Messages",
     "manage_pms": "Private Chats",
     "manage_notifications": "Notifications",
-    "manage_lottery": "Lottery"
+    "manage_lottery": "Lottery",
+    "manage_crash-reports": "Crash Logs",
+    "manage_harm-reports": "Harm Reports",
+    "manage_uc": "UC Drive",
+    "manage_video": "Videos"
   },
   "page": {
     "login": {

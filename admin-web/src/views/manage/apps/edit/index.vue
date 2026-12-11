@@ -35,6 +35,11 @@ const form = reactive({
   sort_order: 0,
   description: '',
   is_active: true,
+  is_new: false,
+  is_featured: false,
+  is_top: false,
+  release_date: '',
+  contributor_qq: '',
   icon: '',
   screenshots: [] as string[]
 });
@@ -77,6 +82,11 @@ async function load() {
       sort_order: data.sort_order,
       description: data.description || '',
       is_active: data.is_active,
+      is_new: data.is_new,
+      is_featured: data.is_featured,
+      is_top: data.is_top,
+      release_date: data.release_date ? data.release_date.slice(0, 10) : '',
+      contributor_qq: data.contributor_qq || '',
       icon: data.icon || '',
       screenshots: parseScreenshots(data.screenshots)
     });
@@ -212,8 +222,32 @@ onActivated(loadIfNeeded);
             </NGridItem>
           </NGrid>
 
+          <NGrid :cols="gridCols" :x-gap="16">
+            <NGridItem>
+              <NFormItem label="发布日期">
+                <NInput v-model:value="form.release_date" placeholder="YYYY-MM-DD" />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="投稿人 QQ">
+                <NInput v-model:value="form.contributor_qq" placeholder="QQ 号" maxlength="20" />
+              </NFormItem>
+            </NGridItem>
+          </NGrid>
+
           <NFormItem label="上架">
-            <NSwitch v-model:value="form.is_active" />
+            <NSpace>
+              <NSwitch v-model:value="form.is_active" />
+              <span class="op-60">上架</span>
+            </NSpace>
+          </NFormItem>
+
+          <NFormItem label="标记">
+            <NSpace size="large">
+              <NCheckbox v-model:checked="form.is_new">新品</NCheckbox>
+              <NCheckbox v-model:checked="form.is_featured">首页推荐</NCheckbox>
+              <NCheckbox v-model:checked="form.is_top">置顶</NCheckbox>
+            </NSpace>
           </NFormItem>
 
           <NFormItem label="描述">

@@ -27,7 +27,6 @@ defineOptions({ name: 'ManageLottery' });
 const isMobile = useMediaQuery('(max-width: 767px)');
 
 const tab = ref('prizes');
-
 const prizes = ref<Api.Social.Prize[]>([]);
 
 const codeLoading = ref(false);
@@ -240,13 +239,29 @@ onMounted(() => {
     <NCard title="抽奖管理" :bordered="false" size="small">
       <NTabs v-model:value="tab" type="line">
         <NTabPane name="prizes" tab="奖品">
-          <NDataTable
-            :columns="prizeColumns"
-            :data="prizes"
-            :row-key="row => row.id"
-            :bordered="false"
-            size="small"
-          />
+          <div class="flex flex-col gap-8px md:hidden">
+            <div v-for="row in prizes" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
+              <div class="flex items-center justify-between gap-8px">
+                <span class="truncate font-medium">{{ row.name }}</span>
+                <NTag :type="row.is_active ? 'success' : 'warning'" size="tiny">
+                  {{ row.is_active ? '启用' : '停用' }}
+                </NTag>
+              </div>
+              <div class="mt-4px text-12px op-60">
+                {{ row.card_type }} · 权重 {{ row.weight }} · 库存 {{ row.code_total - row.code_used }}/{{ row.code_total }}
+              </div>
+            </div>
+            <div v-if="!prizes.length" class="py-24px text-center op-60">暂无数据</div>
+          </div>
+          <div class="hidden md:block">
+            <NDataTable
+              :columns="prizeColumns"
+              :data="prizes"
+              :row-key="row => row.id"
+              :bordered="false"
+              size="small"
+            />
+          </div>
         </NTabPane>
 
         <NTabPane name="codes" tab="卡密">
@@ -272,31 +287,32 @@ onMounted(() => {
             <NButton @click="openImport">批量导入</NButton>
           </NSpace>
 
-          <template v-if="isMobile">
-            <div class="flex flex-col gap-8px">
-              <div v-for="row in codes" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
-                <div class="flex items-center justify-between gap-8px">
-                  <div class="min-w-0 flex-1">
-                    <div class="truncate font-mono text-12px">{{ row.code }}</div>
-                    <div class="mt-4px text-12px op-60">
-                      {{ row.prize_name }} · {{ row.user_id ? '已领取' : '未使用' }}
-                    </div>
+          <div class="flex flex-col gap-8px md:hidden">
+            <div v-for="row in codes" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
+              <div class="flex items-center justify-between gap-8px">
+                <div class="min-w-0 flex-1">
+                  <div class="truncate font-mono text-12px">{{ row.code }}</div>
+                  <div class="mt-4px text-12px op-60">
+                    {{ row.prize_name }} · {{ row.user_id ? '已领取' : '未使用' }} · {{ row.created_at.slice(0, 10) }}
                   </div>
-                  <NButton size="tiny" type="error" ghost class="flex-shrink-0" @click="handleDeleteCode(row)">删除</NButton>
                 </div>
+                <NButton size="tiny" type="error" ghost class="flex-shrink-0" @click="handleDeleteCode(row)">
+                  删除
+                </NButton>
               </div>
-              <div v-if="!codes.length" class="py-24px text-center op-60">暂无数据</div>
             </div>
-          </template>
-          <NDataTable
-            v-else
-            :columns="codeColumns"
-            :data="codes"
-            :loading="codeLoading"
-            :row-key="row => row.id"
-            :bordered="false"
-            size="small"
-          />
+            <div v-if="!codes.length" class="py-24px text-center op-60">暂无数据</div>
+          </div>
+          <div class="hidden md:block">
+            <NDataTable
+              :columns="codeColumns"
+              :data="codes"
+              :loading="codeLoading"
+              :row-key="row => row.id"
+              :bordered="false"
+              size="small"
+            />
+          </div>
 
           <div class="mt-16px flex justify-end">
             <NPagination
@@ -324,29 +340,28 @@ onMounted(() => {
             <NButton type="primary" @click="handleDrawSearch">筛选</NButton>
           </NSpace>
 
-          <template v-if="isMobile">
-            <div class="flex flex-col gap-8px">
-              <div v-for="row in draws" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
-                <div class="flex items-center justify-between gap-8px">
-                  <span class="truncate font-medium">{{ row.nickname || row.username || `#${row.user_id}` }}</span>
-                  <span class="flex-shrink-0 text-12px op-60">{{ row.created_at.slice(0, 16) }}</span>
-                </div>
-                <div class="mt-4px text-12px">
-                  {{ row.prize_name }} · <span class="font-mono">{{ row.code }}</span>
-                </div>
+          <div class="flex flex-col gap-8px md:hidden">
+            <div v-for="row in draws" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
+              <div class="flex items-center justify-between gap-8px">
+                <span class="truncate font-medium">{{ row.nickname || row.username || `#${row.user_id}` }}</span>
+                <span class="flex-shrink-0 text-12px op-60">{{ row.created_at.slice(0, 16) }}</span>
               </div>
-              <div v-if="!draws.length" class="py-24px text-center op-60">暂无数据</div>
+              <div class="mt-4px break-all text-12px">
+                {{ row.prize_name }} · <span class="font-mono">{{ row.code }}</span>
+              </div>
             </div>
-          </template>
-          <NDataTable
-            v-else
-            :columns="drawColumns"
-            :data="draws"
-            :loading="drawLoading"
-            :row-key="row => row.id"
-            :bordered="false"
-            size="small"
-          />
+            <div v-if="!draws.length" class="py-24px text-center op-60">暂无数据</div>
+          </div>
+          <div class="hidden md:block">
+            <NDataTable
+              :columns="drawColumns"
+              :data="draws"
+              :loading="drawLoading"
+              :row-key="row => row.id"
+              :bordered="false"
+              size="small"
+            />
+          </div>
 
           <div class="mt-16px flex justify-end">
             <NPagination
@@ -366,7 +381,7 @@ onMounted(() => {
     <NModal v-model:show="showImport" preset="card" title="批量导入卡密" :style="{ width: modalWidth }">
       <NForm label-placement="top">
         <NFormItem label="奖品" required>
-          <NSelect v-model:value="importPrize" :options="prizeOptions" placeholder="选择奖品" />
+          <NSelect v-model:value="importPrize" :options="prizeOptions" placeholder="选择奖品" class="w-full" />
         </NFormItem>
         <NFormItem label="卡密" required>
           <NInput
@@ -374,7 +389,7 @@ onMounted(() => {
             type="textarea"
             :rows="8"
             placeholder="一行一个卡密，自动去重、跳过已存在的卡密"
-            class="font-mono"
+            class="w-full font-mono"
           />
         </NFormItem>
       </NForm>

@@ -6,11 +6,15 @@ use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\AdminBannerController;
 use App\Http\Controllers\Api\AdminCategoryController;
 use App\Http\Controllers\Api\AdminContributorController;
+use App\Http\Controllers\Api\AdminCrashReportController;
+use App\Http\Controllers\Api\AdminHarmReportController;
 use App\Http\Controllers\Api\AdminGroupController;
 use App\Http\Controllers\Api\AdminGroupMessageController;
 use App\Http\Controllers\Api\AdminLotteryController;
 use App\Http\Controllers\Api\AdminNotificationController;
 use App\Http\Controllers\Api\AdminPmController;
+use App\Http\Controllers\Api\AdminUcController;
+use App\Http\Controllers\Api\AdminVideoMessageController;
 use App\Http\Controllers\Api\AdminNoticeController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminVersionController;
@@ -71,6 +75,17 @@ Route::prefix('admin')->group(function () {
         Route::post('lottery/codes/import', [AdminLotteryController::class, 'importCodes']);
         Route::delete('lottery/codes/{id}', [AdminLotteryController::class, 'deleteCode'])->whereNumber('id');
         Route::get('lottery/draws', [AdminLotteryController::class, 'draws']);
+
+        Route::get('crash-reports', [AdminCrashReportController::class, 'index']);
+        Route::get('crash-reports/{id}', [AdminCrashReportController::class, 'show'])->whereNumber('id');
+
+        Route::get('harm-reports', [AdminHarmReportController::class, 'index']);
+        Route::put('harm-reports/{id}', [AdminHarmReportController::class, 'update'])->whereNumber('id');
+
+        Route::get('uc/status', [AdminUcController::class, 'status']);
+
+        Route::get('video-messages', [AdminVideoMessageController::class, 'index']);
+        Route::delete('video-messages/{source}/{id}', [AdminVideoMessageController::class, 'destroy']);
 
         Route::get('users', [AdminUserController::class, 'index']);
         Route::put('users/{id}', [AdminUserController::class, 'update'])->whereNumber('id');

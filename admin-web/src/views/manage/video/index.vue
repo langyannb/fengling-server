@@ -1,0 +1,172 @@
+<script setup lang="tsx">
+import { onActivated, onMounted, ref } from 'vue';
+import { NButton, NDataTable, NInput, NPagination, NSelect, NSpace, NTag } from 'naive-ui';
+import type { DataTableColumns } from 'naive-ui';
+import { fetchDeleteVideoMessage, fetchGetVideoMessages } from '@/service/api';
+
+defineOptions({ name: 'ManageVideoMessages' });
+
+const loading = ref(false);
+const items = ref<Api.Misc.VideoMessage[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
+const source = ref<'' | 'group' | 'pm'>('');
+
+const sourceOptions = [
+  { label: '全部来源', value: '' },
+  { label: '群消息', value: 'group' },
+  { label: '私聊', value: 'pm' }
+];
+
+function senderName(row: Api.Misc.VideoMessage) {
+  return row.nickname || row.username || `#${row.user_id}`;
+}
+
+function openVideo(row: Api.Misc.VideoMessage) {
+  window.open(row.video, '_blank', 'noopener');
+}
+
+function sizeText(bytes: number) {
+  if (!bytes) return '—';
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function getData() {
+  loading.value = true;
+
+  const { data, error } = await fetchGetVideoMessages({
+    page: page.value,
+    pageSize: pageSize.value,
+    source: source.value
+  });
+
+  if (!error && data) {
+    items.value = data.items;
+    total.value = data.total;
+  } else {
+    window.$message?.error('加载失败');
+  }
+
+  loading.value = false;
+}
+
+function handleSearch() {
+  page.value = 1;
+  getData();
+}
+
+function handleDelete(row: Api.Misc.VideoMessage) {
+  window.$dialog?.warning({
+    title: '删除视频消息',
+    content: `确定删除这条${row.source === 'group' ? '群' : '私聊'}视频消息吗？会同时删除整条消息。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { error, data } = await fetchDeleteVideoMessage(row.source, row.id);
+
+      if (error || !data) {
+        window.$message?.error('删除失败');
+        return;
+      }
+
+      window.$message?.success('已删除');
+      getData();
+    }
+  });
+}
+
+const columns: DataTableColumns<Api.Misc.VideoMessage> = [
+  {
+    key: 'source',
+    title: '来源',
+    width: 90,
+    align: 'center',
+    render: row => (
+      <NTag type={row.source === 'group' ? 'info' : 'default'} size="small">
+        {row.source === 'group' ? '群' : '私聊'}
+      </NTag>
+    )
+  },
+  { key: 'sender', title: '发送者', width: 130, render: row => senderName(row) },
+  { key: 'target_id', title: '目标 ID', width: 100, align: 'right' },
+  { key: 'video_duration', title: '时长', width: 90, align: 'right', render: row => `${row.video_duration}s` },
+  { key: 'video_size', title: '大小', width: 100, align: 'right', render: row => sizeText(row.video_size) },
+  { key: 'created_at', title: '时间', width: 160, render: row => row.created_at.slice(0, 16) },
+  {
+    key: 'operate',
+    title: '操作',
+    width: 130,
+    align: 'center',
+    render: row => (
+      <NSpace justify="center" size={6}>
+        <NButton size="small" onClick={() => openVideo(row)}>
+          打开
+        </NButton>
+        <NButton type="error" ghost size="small" onClick={() => handleDelete(row)}>
+          删除
+        </NButton>
+      </NSpace>
+    )
+  }
+];
+
+onMounted(getData);
+onActivated(getData);
+</script>
+
+<template>
+  <div class="p-16px">
+    <NCard title="视频消息" :bordered="false" size="small">
+      <NSpace class="mb-16px" align="center">
+        <NSelect v-model:value="source" :options="sourceOptions" style="width: 140px" @update:value="handleSearch" />
+        <NButton type="primary" @click="handleSearch">筛选</NButton>
+      </NSpace>
+
+      <div class="flex flex-col gap-8px md:hidden">
+        <div v-for="row in items" :key="`${row.source}-${row.id}`" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
+          <div class="flex items-center justify-between gap-8px">
+            <span class="truncate font-medium">{{ senderName(row) }}</span>
+            <NTag :type="row.source === 'group' ? 'info' : 'default'" size="tiny">
+              {{ row.source === 'group' ? '群' : '私聊' }}
+            </NTag>
+          </div>
+          <div class="mt-4px text-12px op-60">
+            目标 {{ row.target_id }} · {{ row.video_duration }}s · {{ sizeText(row.video_size) }} ·
+            {{ row.created_at.slice(0, 16) }}
+          </div>
+          <div class="mt-8px flex justify-end gap-8px">
+            <NButton size="tiny" @click="openVideo(row)">打开</NButton>
+            <NButton size="tiny" type="error" ghost @click="handleDelete(row)">删除</NButton>
+          </div>
+        </div>
+        <div v-if="!items.length" class="py-24px text-center op-60">暂无数据</div>
+      </div>
+
+      <div class="hidden md:block">
+        <NDataTable
+          :columns="columns"
+          :data="items"
+          :loading="loading"
+          :row-key="row => `${row.source}-${row.id}`"
+          :bordered="false"
+          size="small"
+        />
+      </div>
+
+      <div class="mt-16px flex justify-end">
+        <NPagination
+          v-model:page="page"
+          v-model:page-size="pageSize"
+          :item-count="total"
+          :page-sizes="[10, 20, 50]"
+          :prefix="() => `共 ${total} 条`"
+          @update:page="getData"
+          @update:page-size="handleSearch"
+        />
+      </div>
+    </NCard>
+  </div>
+</template>
+
+<style scoped></style>

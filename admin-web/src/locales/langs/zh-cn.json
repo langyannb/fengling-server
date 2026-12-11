@@ -311,7 +311,11 @@
     "manage_messages": "群消息",
     "manage_pms": "私聊管理",
     "manage_notifications": "通知下发",
-    "manage_lottery": "抽奖管理"
+    "manage_lottery": "抽奖管理",
+    "manage_crash-reports": "崩溃日志",
+    "manage_harm-reports": "和谐反馈",
+    "manage_uc": "UC 网盘",
+    "manage_video": "视频消息"
   },
   "page": {
     "login": {

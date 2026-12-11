@@ -109,12 +109,30 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_crash-reports',
+        path: '/manage/crash-reports',
+        component: 'view.manage_crash-reports',
+        meta: {
+          title: 'manage_crash-reports',
+          i18nKey: 'route.manage_crash-reports'
+        }
+      },
+      {
         name: 'manage_groups',
         path: '/manage/groups',
         component: 'view.manage_groups',
         meta: {
           title: 'manage_groups',
           i18nKey: 'route.manage_groups'
+        }
+      },
+      {
+        name: 'manage_harm-reports',
+        path: '/manage/harm-reports',
+        component: 'view.manage_harm-reports',
+        meta: {
+          title: 'manage_harm-reports',
+          i18nKey: 'route.manage_harm-reports'
         }
       },
       {
@@ -163,6 +181,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_uc',
+        path: '/manage/uc',
+        component: 'view.manage_uc',
+        meta: {
+          title: 'manage_uc',
+          i18nKey: 'route.manage_uc'
+        }
+      },
+      {
         name: 'manage_users',
         path: '/manage/users',
         component: 'view.manage_users',
@@ -178,6 +205,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         meta: {
           title: 'manage_version',
           i18nKey: 'route.manage_version'
+        }
+      },
+      {
+        name: 'manage_video',
+        path: '/manage/video',
+        component: 'view.manage_video',
+        meta: {
+          title: 'manage_video',
+          i18nKey: 'route.manage_video'
         }
       }
     ]

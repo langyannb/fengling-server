@@ -144,6 +144,46 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_crash-reports',
+        path: '/manage/crash-reports',
+        component: 'view.manage_crash-reports',
+        meta: {
+          title: 'manage_crash-reports',
+          i18nKey: 'route.manage_crash-reports',
+          icon: 'mdi:bug-outline'
+        }
+      },
+      {
+        name: 'manage_harm-reports',
+        path: '/manage/harm-reports',
+        component: 'view.manage_harm-reports',
+        meta: {
+          title: 'manage_harm-reports',
+          i18nKey: 'route.manage_harm-reports',
+          icon: 'mdi:shield-alert-outline'
+        }
+      },
+      {
+        name: 'manage_uc',
+        path: '/manage/uc',
+        component: 'view.manage_uc',
+        meta: {
+          title: 'manage_uc',
+          i18nKey: 'route.manage_uc',
+          icon: 'mdi:cloud-outline'
+        }
+      },
+      {
+        name: 'manage_video',
+        path: '/manage/video',
+        component: 'view.manage_video',
+        meta: {
+          title: 'manage_video',
+          i18nKey: 'route.manage_video',
+          icon: 'mdi:video-outline'
+        }
+      },
+      {
         name: 'manage_apps_edit',
         path: '/manage/apps/:id/edit',
         component: 'view.manage_apps_edit',
