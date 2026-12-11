@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\App;
 use App\Models\Category;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class AdminAppController extends Controller
 {
@@ -39,18 +40,7 @@ class AdminAppController extends Controller
             ->orderByDesc('download_count')
             ->forPage($page, $pageSize)
             ->get()
-            ->map(fn (App $app) => [
-                'id' => $app->id,
-                'name' => $app->name,
-                'icon' => $app->icon,
-                'category_id' => $app->category_id,
-                'category_name' => $app->category?->name,
-                'package_name' => $app->package_name,
-                'version' => $app->version,
-                'download_count' => $app->download_count,
-                'is_active' => $app->is_active,
-                'updated_at' => (string) $app->updated_at,
-            ]);
+            ->map(fn (App $app) => $this->format($app));
 
         return response()->json([
             'code' => 0,
@@ -63,5 +53,93 @@ class AdminAppController extends Controller
                 'categories' => Category::orderBy('sort_order')->get(['id', 'name', 'color']),
             ],
         ]);
+    }
+
+    public function categories()
+    {
+        return response()->json([
+            'code' => 0,
+            'msg' => 'ok',
+            'data' => Category::orderBy('sort_order')->get(['id', 'name', 'color']),
+        ]);
+    }
+
+    public function show(int $id)
+    {
+        $app = App::with('category:id,name,color')->find($id);
+
+        if (! $app) {
+            return response()->json(['code' => 404, 'msg' => '软件不存在', 'data' => null]);
+        }
+
+        return response()->json(['code' => 0, 'msg' => 'ok', 'data' => $this->format($app)]);
+    }
+
+    public function update(Request $request, int $id)
+    {
+        $app = App::find($id);
+
+        if (! $app) {
+            return response()->json(['code' => 404, 'msg' => '软件不存在', 'data' => null]);
+        }
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'package_name' => ['nullable', 'string', 'max:100'],
+            'version' => ['nullable', 'string', 'max:50'],
+            'download_count' => ['nullable', 'integer', 'min:0'],
+            'rating' => ['nullable', 'numeric', 'between:0,5'],
+            'is_active' => ['nullable', 'boolean'],
+            'sort_order' => ['nullable', 'integer'],
+            'description' => ['nullable', 'string'],
+            'icon' => ['nullable', 'string', 'max:255'],
+            'screenshots' => ['nullable'],
+        ]);
+
+        if (isset($data['screenshots']) && is_array($data['screenshots'])) {
+            $data['screenshots'] = json_encode(array_values($data['screenshots']), JSON_UNESCAPED_SLASHES);
+        }
+
+        $app->fill($data)->save();
+
+        return response()->json([
+            'code' => 0,
+            'msg' => 'ok',
+            'data' => $this->format($app->load('category:id,name,color')),
+        ]);
+    }
+
+    public function upload(Request $request)
+    {
+        $request->validate(['file' => ['required', 'image', 'max:5120']]);
+
+        $path = $request->file('file')->store('uploads', 'public');
+
+        return response()->json([
+            'code' => 0,
+            'msg' => 'ok',
+            'data' => ['url' => '/storage/'.$path],
+        ]);
+    }
+
+    private function format(App $app): array
+    {
+        return [
+            'id' => $app->id,
+            'name' => $app->name,
+            'icon' => $app->icon,
+            'category_id' => $app->category_id,
+            'category_name' => $app->category?->name,
+            'package_name' => $app->package_name,
+            'version' => $app->version,
+            'download_count' => $app->download_count,
+            'rating' => (float) $app->rating,
+            'sort_order' => $app->sort_order,
+            'description' => $app->description,
+            'screenshots' => $app->screenshots,
+            'is_active' => $app->is_active,
+            'updated_at' => (string) $app->updated_at,
+        ];
     }
 }

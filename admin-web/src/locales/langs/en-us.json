@@ -298,7 +298,8 @@
     "plugin_typeit": "Typeit",
     "plugin_tables": "Tables",
     "plugin_tables_vtable": "VTable",
-    "manage_apps": "Apps"
+    "manage_apps": "Apps",
+    "manage_apps_edit": "Edit App"
   },
   "page": {
     "login": {

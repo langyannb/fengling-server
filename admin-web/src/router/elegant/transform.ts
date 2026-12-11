@@ -182,7 +182,8 @@ const routeMap: RouteMap = {
   "404": "/404",
   "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?",
   "manage": "/manage",
-  "manage_apps": "/manage/apps"
+  "manage_apps": "/manage/apps",
+  "manage_apps_edit": "/manage/apps/edit"
 };
 
 /**

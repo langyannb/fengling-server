@@ -298,7 +298,8 @@
     "plugin_typeit": "打字机",
     "plugin_tables": "表格",
     "plugin_tables_vtable": "VTable",
-    "manage_apps": "软件管理"
+    "manage_apps": "软件管理",
+    "manage_apps_edit": "编辑软件"
   },
   "page": {
     "login": {

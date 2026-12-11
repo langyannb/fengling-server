@@ -17,8 +17,26 @@ declare namespace Api {
       package_name: string;
       version: string;
       download_count: number;
+      rating: number;
+      sort_order: number;
+      description: string | null;
+      screenshots: string | null;
       is_active: boolean;
       updated_at: string;
+    }
+
+    interface UpdatePayload {
+      name: string;
+      category_id: number | null;
+      package_name: string;
+      version: string;
+      download_count: number;
+      rating: number;
+      sort_order: number;
+      description: string;
+      is_active: boolean;
+      icon: string;
+      screenshots: string;
     }
 
     interface Category {

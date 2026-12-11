@@ -37,6 +37,7 @@ declare module "@elegant-router/types" {
     "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?";
     "manage": "/manage";
     "manage_apps": "/manage/apps";
+    "manage_apps_edit": "/manage/apps/edit";
   };
 
   /**
@@ -108,6 +109,7 @@ declare module "@elegant-router/types" {
     | "403"
     | "404"
     | "login"
+    | "manage_apps_edit"
     | "manage_apps"
   >;
 

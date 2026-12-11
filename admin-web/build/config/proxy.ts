@@ -20,6 +20,9 @@ export function createViteProxy(env: Env.ImportMeta, enable: boolean) {
 
   const proxy: Record<string, ProxyOptions> = createProxyItem({ baseURL, proxyPattern }, isEnableProxyLog);
 
+  // 上传文件（/storage/uploads/...）直接走后端
+  proxy['/storage'] = { target: new URL(baseURL).origin, changeOrigin: true };
+
   other.forEach(item => {
     Object.assign(proxy, createProxyItem(item, isEnableProxyLog));
   });

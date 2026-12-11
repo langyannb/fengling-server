@@ -1,10 +1,15 @@
 <script setup lang="tsx">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onActivated, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { useMediaQuery } from '@vueuse/core';
 import { NButton, NDataTable, NImage, NInput, NPagination, NSelect, NSpace, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
 import { fetchGetApps } from '@/service/api';
 
 defineOptions({ name: 'ManageApps' });
+
+const router = useRouter();
+const isMobile = useMediaQuery('(max-width: 767px)');
 
 const loading = ref(false);
 const items = ref<Api.Apps.Item[]>([]);
@@ -54,7 +59,7 @@ function handleSearch() {
 }
 
 function handleEdit(row: Api.Apps.Item) {
-  window.$message?.info(`编辑「${row.name}」待实现`);
+  router.push(`/manage/apps/${row.id}/edit`);
 }
 
 const columns: DataTableColumns<Api.Apps.Item> = [
@@ -101,6 +106,8 @@ const columns: DataTableColumns<Api.Apps.Item> = [
 ];
 
 onMounted(getData);
+// 从编辑页返回时刷新
+onActivated(getData);
 </script>
 
 <template>
@@ -127,7 +134,28 @@ onMounted(getData);
         <NButton @click="getData">刷新</NButton>
       </NSpace>
 
+      <div v-if="isMobile" class="flex flex-col gap-8px">
+        <div v-for="row in items" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
+          <div class="flex gap-10px">
+            <img v-if="row.icon" :src="row.icon" class="size-44px flex-shrink-0 rd-6px object-cover" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-6px">
+                <span class="truncate font-medium">{{ row.name }}</span>
+                <NTag :type="row.is_active ? 'success' : 'warning'" size="tiny">
+                  {{ row.is_active ? '已上架' : '已下架' }}
+                </NTag>
+              </div>
+              <div class="mt-4px truncate text-12px op-60">
+                {{ row.category_name || '-' }} · v{{ row.version }} · {{ row.download_count }} 次下载
+              </div>
+            </div>
+            <NButton size="small" class="flex-shrink-0" @click="handleEdit(row)">编辑</NButton>
+          </div>
+        </div>
+        <div v-if="!items.length" class="py-24px text-center op-60">无数据</div>
+      </div>
       <NDataTable
+        v-else
         :columns="columns"
         :data="items"
         :loading="loading"

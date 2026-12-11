@@ -59,7 +59,18 @@ export const generatedRoutes: GeneratedRoute[] = [
         meta: {
           title: 'manage_apps',
           i18nKey: 'route.manage_apps'
-        }
+        },
+        children: [
+          {
+            name: 'manage_apps_edit',
+            path: '/manage/apps/edit',
+            component: 'view.manage_apps_edit',
+            meta: {
+              title: 'manage_apps_edit',
+              i18nKey: 'route.manage_apps_edit'
+            }
+          }
+        ]
       }
     ]
   }

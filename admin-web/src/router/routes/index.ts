@@ -22,6 +22,17 @@ const appRoutes = [
           i18nKey: 'route.manage_apps',
           icon: 'mdi:apps'
         }
+      },
+      {
+        name: 'manage_apps_edit',
+        path: '/manage/apps/:id/edit',
+        component: 'view.manage_apps_edit',
+        meta: {
+          title: 'manage_apps_edit',
+          i18nKey: 'route.manage_apps_edit',
+          hideInMenu: true,
+          activeMenu: 'manage_apps'
+        }
       }
     ]
   }

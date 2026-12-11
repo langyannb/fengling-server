@@ -1,0 +1,238 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import {
+  fetchGetApp,
+  fetchGetCategories,
+  fetchUpdateApp,
+  fetchUploadImage
+} from '@/service/api';
+
+defineOptions({ name: 'ManageAppsEdit' });
+
+const route = useRoute();
+const router = useRouter();
+const id = Number(route.params.id);
+
+const loading = ref(false);
+const saving = ref(false);
+const uploadingIcon = ref(false);
+const uploadingShots = ref(false);
+const categories = ref<Api.Apps.Category[]>([]);
+const iconInput = ref<HTMLInputElement>();
+const shotsInput = ref<HTMLInputElement>();
+
+const form = reactive({
+  name: '',
+  category_id: null as number | null,
+  package_name: '',
+  version: '',
+  download_count: 0,
+  rating: 0,
+  sort_order: 0,
+  description: '',
+  is_active: true,
+  icon: '',
+  screenshots: [] as string[]
+});
+
+const categoryOptions = computed(() => categories.value.map(item => ({ label: item.name, value: item.id })));
+
+function parseScreenshots(raw: string | null): string[] {
+  if (!raw) return [];
+
+  try {
+    const value = JSON.parse(raw);
+
+    return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function load() {
+  if (!id) return;
+
+  loading.value = true;
+
+  const [appRes, catRes] = await Promise.all([fetchGetApp(id), fetchGetCategories()]);
+
+  if (!appRes.error && appRes.data) {
+    const data = appRes.data;
+    Object.assign(form, {
+      name: data.name,
+      category_id: data.category_id,
+      package_name: data.package_name,
+      version: data.version,
+      download_count: data.download_count,
+      rating: data.rating,
+      sort_order: data.sort_order,
+      description: data.description || '',
+      is_active: data.is_active,
+      icon: data.icon || '',
+      screenshots: parseScreenshots(data.screenshots)
+    });
+  } else {
+    window.$message?.error('软件不存在或加载失败');
+  }
+
+  if (!catRes.error && catRes.data) {
+    categories.value = catRes.data;
+  }
+
+  loading.value = false;
+}
+
+async function upload(file: File, kind: 'icon' | 'shots') {
+  if (kind === 'icon') uploadingIcon.value = true;
+  else uploadingShots.value = true;
+
+  const { data, error } = await fetchUploadImage(file);
+
+  if (!error && data) {
+    if (kind === 'icon') form.icon = data.url;
+    else form.screenshots.push(data.url);
+  } else {
+    window.$message?.error('上传失败');
+  }
+
+  if (kind === 'icon') uploadingIcon.value = false;
+  else uploadingShots.value = false;
+}
+
+async function handleIconChange(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (file) await upload(file, 'icon');
+  (event.target as HTMLInputElement).value = '';
+}
+
+async function handleShotsChange(event: Event) {
+  const files = (event.target as HTMLInputElement).files;
+  if (files) {
+    for (const file of Array.from(files)) {
+      await upload(file, 'shots');
+    }
+  }
+  (event.target as HTMLInputElement).value = '';
+}
+
+function removeShot(index: number) {
+  form.screenshots.splice(index, 1);
+}
+
+async function handleSave() {
+  if (!form.name.trim()) {
+    window.$message?.error('名称不能为空');
+    return;
+  }
+
+  saving.value = true;
+
+  const { error } = await fetchUpdateApp(id, {
+    ...form,
+    screenshots: JSON.stringify(form.screenshots)
+  });
+
+  saving.value = false;
+
+  if (error) {
+    window.$message?.error('保存失败');
+    return;
+  }
+
+  window.$message?.success('保存成功');
+  router.push('/manage/apps');
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="p-16px">
+    <NCard title="编辑软件" :bordered="false" size="small">
+      <NSpin :show="loading">
+        <NForm label-placement="top" class="max-w-720px">
+          <NFormItem label="名称" required>
+            <NInput v-model:value="form.name" placeholder="软件名称" />
+          </NFormItem>
+
+          <NGrid :cols="2" :x-gap="16">
+            <NGridItem>
+              <NFormItem label="分类">
+                <NSelect v-model:value="form.category_id" :options="categoryOptions" placeholder="选择分类" clearable />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="包名">
+                <NInput v-model:value="form.package_name" placeholder="com.example.app" />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="版本">
+                <NInput v-model:value="form.version" placeholder="1.0.0" />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="下载数">
+                <NInputNumber v-model:value="form.download_count" :min="0" class="w-full" />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="评分">
+                <NInputNumber v-model:value="form.rating" :min="0" :max="5" :step="0.1" class="w-full" />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="排序">
+                <NInputNumber v-model:value="form.sort_order" class="w-full" />
+              </NFormItem>
+            </NGridItem>
+          </NGrid>
+
+          <NFormItem label="上架">
+            <NSwitch v-model:value="form.is_active" />
+          </NFormItem>
+
+          <NFormItem label="描述">
+            <NInput v-model:value="form.description" type="textarea" :rows="4" placeholder="软件描述" />
+          </NFormItem>
+
+          <NFormItem label="图标">
+            <div class="flex items-center gap-12px">
+              <img v-if="form.icon" :src="form.icon" class="size-64px rd-8px object-cover" />
+              <NButton :loading="uploadingIcon" @click="iconInput?.click()">上传图标</NButton>
+              <input ref="iconInput" type="file" accept="image/*" class="hidden" @change="handleIconChange" />
+            </div>
+          </NFormItem>
+
+          <NFormItem label="截图">
+            <div>
+              <div class="flex flex-wrap gap-8px">
+                <div v-for="(shot, index) in form.screenshots" :key="shot" class="relative">
+                  <img :src="shot" class="h-80px rd-6px object-cover" />
+                  <NButton
+                    size="tiny"
+                    type="error"
+                    class="absolute right-0 top-0"
+                    @click="removeShot(index)"
+                  >
+                    ×
+                  </NButton>
+                </div>
+              </div>
+              <NButton class="mt-8px" :loading="uploadingShots" @click="shotsInput?.click()">上传截图</NButton>
+              <input ref="shotsInput" type="file" accept="image/*" multiple class="hidden" @change="handleShotsChange" />
+            </div>
+          </NFormItem>
+
+          <NSpace>
+            <NButton type="primary" :loading="saving" @click="handleSave">保存</NButton>
+            <NButton @click="router.push('/manage/apps')">取消</NButton>
+          </NSpace>
+        </NForm>
+      </NSpin>
+    </NCard>
+  </div>
+</template>
+
+<style scoped></style>
