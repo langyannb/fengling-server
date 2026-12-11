@@ -134,6 +134,17 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_invites',
+        path: '/manage/invites',
+        component: 'view.manage_invites',
+        meta: {
+          title: 'manage_invites',
+          i18nKey: 'route.manage_invites',
+          icon: 'mdi:account-plus-outline',
+          group: '用户与社交'
+        }
+      },
+      {
         name: 'manage_groups',
         path: '/manage/groups',
         component: 'view.manage_groups',
@@ -174,6 +185,17 @@ const appRoutes = [
           title: 'manage_lottery',
           i18nKey: 'route.manage_lottery',
           icon: 'mdi:ticket-confirmation-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_tasks',
+        path: '/manage/tasks',
+        component: 'view.manage_tasks',
+        meta: {
+          title: 'manage_tasks',
+          i18nKey: 'route.manage_tasks',
+          icon: 'mdi:clipboard-check-outline',
           group: '运营'
         }
       },

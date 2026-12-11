@@ -24,3 +24,25 @@ export function fetchGetPointsLogs(params: {
 }) {
   return request<Api.Points.LogList>({ url: '/admin/points/logs', method: 'get', params });
 }
+
+/** 邀请记录 */
+export function fetchGetInvites(params: { page: number; pageSize: number; keyword?: string }) {
+  return request<Api.Invite.List>({ url: '/admin/invites', method: 'get', params });
+}
+
+/** 任务配置 */
+export function fetchGetTasks() {
+  return request<Api.Task.Item[]>({ url: '/admin/tasks', method: 'get' });
+}
+
+export function fetchSaveTask(id: number | null, data: Api.Task.Payload) {
+  return request<Api.Task.Item>({
+    url: id ? `/admin/tasks/${id}` : '/admin/tasks',
+    method: id ? 'put' : 'post',
+    data
+  });
+}
+
+export function fetchDeleteTask(id: number) {
+  return request<boolean>({ url: `/admin/tasks/${id}`, method: 'delete' });
+}

@@ -154,6 +154,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_invites',
+        path: '/manage/invites',
+        component: 'view.manage_invites',
+        meta: {
+          title: 'manage_invites',
+          i18nKey: 'route.manage_invites'
+        }
+      },
+      {
         name: 'manage_lottery',
         path: '/manage/lottery',
         component: 'view.manage_lottery',
@@ -214,6 +223,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         meta: {
           title: 'manage_settings',
           i18nKey: 'route.manage_settings'
+        }
+      },
+      {
+        name: 'manage_tasks',
+        path: '/manage/tasks',
+        component: 'view.manage_tasks',
+        meta: {
+          title: 'manage_tasks',
+          i18nKey: 'route.manage_tasks'
         }
       },
       {

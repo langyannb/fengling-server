@@ -56,6 +56,10 @@ class Settings
             'checkin_base' => ['int', 10],
             'checkin_streak_bonus' => ['int', 2],
             'checkin_max_bonus' => ['int', 50],
+            'invite_inviter' => ['int', 50],
+            'invite_invitee' => ['int', 30],
+            'invite_ip_limit' => ['int', 5],
+            'invite_daily_cap' => ['int', 20],
         ],
         'upload' => [
             'image_max_mb' => ['int', 10],

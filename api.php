@@ -334,7 +334,18 @@ try {
             $nickname = trim((string)param('nickname', ''));
             $email    = trim((string)param('email', ''));
             $code     = trim((string)param('code', ''));
+            $inviteCode = strtoupper(trim((string)param('invite_code', '')));
             $requireEmail = cfg_bool('register.require_email', true);
+            $inviter = null;
+            $ip = client_ip();
+            if ($inviteCode !== '') {
+                $st = db()->prepare('SELECT * FROM users WHERE invite_code = ? AND is_active = 1');
+                $st->execute([$inviteCode]);
+                $inviter = $st->fetch();
+                if (!$inviter) json_error('邀请码不存在');
+                $limitError = invite_limit_error((int)$inviter['id'], $ip);
+                if ($limitError !== null) json_error($limitError);
+            }
             if (!preg_match('/^[A-Za-z0-9_]{3,20}$/', $username)) json_error('用户名只能包含字母数字下划线(3-20位)');
             if (strlen($password) < 6) json_error('密码至少 6 位');
             if ($requireEmail && !filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
@@ -361,9 +372,13 @@ try {
             $emailVal = $email === '' ? null : $email;
             // QQ 邮箱注册: 自动把 QQ 头像作为默认头像 (用户之后可在「我的 - 账号」里改)
             $qqAvatar = qq_avatar_from_email($email);
-            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at) VALUES (?, ?, ?, ?, ?, ?, 'user', NOW())")
-                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar]);
+            $myInviteCode = invite_code_new();
+            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at, invite_code) VALUES (?, ?, ?, ?, ?, ?, 'user', NOW(), ?)")
+                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar, $myInviteCode]);
             $uid = (int)db()->lastInsertId();
+            if ($inviter) {
+                invite_apply((int)$inviter['id'], $uid, $inviteCode, $ip);
+            }
             $token = make_token();
             // 注册即登录: token 必须落库, 否则返回的 token 是孤儿, 后续鉴权全部 401
             db()->prepare('UPDATE users SET token = ? WHERE id = ?')->execute([$token, $uid]);
@@ -3789,7 +3804,88 @@ function user_public(array $u): array
         'is_active'      => (int)($u['is_active'] ?? 1),
         'created_at'     => $u['created_at'] ?? '',
         'tags'           => user_tags_arr($u),
+        'points'         => (int)($u['points'] ?? 0),
+        'invite_code'    => (string)($u['invite_code'] ?? ''),
     ];
+}
+
+/** 8 位大写字母数字邀请码，避开容易混淆的 0/O/1/I */
+function invite_code_new(): string
+{
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for ($attempt = 0; $attempt < 30; $attempt++) {
+        $code = '';
+        for ($i = 0; $i < 8; $i++) {
+            $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $st = db()->prepare('SELECT id FROM users WHERE invite_code = ?');
+        $st->execute([$code]);
+        if (!$st->fetch()) return $code;
+    }
+    return strtoupper(bin2hex(random_bytes(4)));
+}
+
+/** 邀请防刷检查，返回错误文案或 null */
+function invite_limit_error(int $inviterId, string $ip): ?string
+{
+    $ipLimit = max(0, (int)setting_get('points.invite_ip_limit', '5'));
+    if ($ipLimit > 0) {
+        $st = db()->prepare('SELECT COUNT(*) FROM invites WHERE ip = ? AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)');
+        $st->execute([$ip]);
+        if ((int)$st->fetchColumn() >= $ipLimit) return '绑定太频繁，请稍后再试';
+    }
+
+    $dailyCap = max(0, (int)setting_get('points.invite_daily_cap', '20'));
+    if ($dailyCap > 0) {
+        $st = db()->prepare('SELECT COUNT(*) FROM invites WHERE inviter_id = ? AND created_at >= CURDATE()');
+        $st->execute([$inviterId]);
+        if ((int)$st->fetchColumn() >= $dailyCap) return '该邀请码今天已达邀请上限';
+    }
+
+    return null;
+}
+
+/** 注册时绑定邀请码并给双方加积分（调用方已校验 limits） */
+function invite_apply(int $inviterId, int $inviteeId, string $code, string $ip): void
+{
+    $inviterPoints = max(0, (int)setting_get('points.invite_inviter', '50'));
+    $inviteePoints = max(0, (int)setting_get('points.invite_invitee', '30'));
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT * FROM users WHERE id IN (?, ?) FOR UPDATE');
+        $st->execute([$inviterId, $inviteeId]);
+        $users = [];
+        foreach ($st->fetchAll() as $row) $users[(int)$row['id']] = $row;
+        if (!isset($users[$inviterId], $users[$inviteeId])) {
+            $pdo->rollBack();
+            return;
+        }
+
+        $pdo->prepare('INSERT INTO invites (inviter_id, invitee_id, code, inviter_points, invitee_points, ip, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, NOW())')
+            ->execute([$inviterId, $inviteeId, $code, $inviterPoints, $inviteePoints, $ip]);
+        $inviteId = (int)$pdo->lastInsertId();
+
+        $pdo->prepare('UPDATE users SET points = points + ? WHERE id = ?')->execute([$inviterPoints, $inviterId]);
+        $pdo->prepare('UPDATE users SET points = points + ? WHERE id = ?')->execute([$inviteePoints, $inviteeId]);
+
+        $inviterBalance = (int)$users[$inviterId]['points'] + $inviterPoints;
+        $inviteeBalance = (int)$users[$inviteeId]['points'] + $inviteePoints;
+        $inviterName = (string)($users[$inviterId]['nickname'] ?: $users[$inviterId]['username']);
+        $inviteeName = (string)($users[$inviteeId]['nickname'] ?: $users[$inviteeId]['username']);
+
+        $log = $pdo->prepare('INSERT INTO points_log (user_id, amount, balance_after, type, ref_id, note, created_at)
+                              VALUES (?, ?, ?, ?, ?, ?, NOW())');
+        $log->execute([$inviterId, $inviterPoints, $inviterBalance, 'invite', $inviteId, '邀请好友 ' . $inviteeName]);
+        $log->execute([$inviteeId, $inviteePoints, $inviteeBalance, 'invite', $inviteId, '接受邀请 ' . $inviterName]);
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[invite_apply] ' . $e->getMessage());
+    }
 }
 
 

@@ -45,7 +45,11 @@ const form = ref<Api.Settings.Data>({
     checkin_enabled: true,
     checkin_base: 10,
     checkin_streak_bonus: 2,
-    checkin_max_bonus: 50
+    checkin_max_bonus: 50,
+    invite_inviter: 50,
+    invite_invitee: 30,
+    invite_ip_limit: 5,
+    invite_daily_cap: 20
   },
   upload: {
     image_max_mb: 10,
@@ -455,6 +459,32 @@ onMounted(loadPlayer);
               <div class="text-12px op-60">
                 第 N 天总积分 = 基础积分 + min((N-1) × 连续奖励/天, 上限)。
               </div>
+
+              <NDivider />
+              <div class="mb-8px text-13px font-medium">邀请奖励</div>
+              <NGrid :cols="gridCols" :x-gap="16">
+                <NGridItem>
+                  <NFormItem label="邀请人获得">
+                    <NInputNumber v-model:value="form.points.invite_inviter" :min="0" :max="100000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="被邀请人获得">
+                    <NInputNumber v-model:value="form.points.invite_invitee" :min="0" :max="100000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="同 IP 24h 上限">
+                    <NInputNumber v-model:value="form.points.invite_ip_limit" :min="0" :max="1000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="邀请人每日上限">
+                    <NInputNumber v-model:value="form.points.invite_daily_cap" :min="0" :max="10000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+              </NGrid>
+              <div class="text-12px op-60">0 表示不限制；被邀请人注册 7 天内可补填一次邀请码。</div>
             </NForm>
           </NTabPane>
 

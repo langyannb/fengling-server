@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AdminContributorController;
 use App\Http\Controllers\Api\AdminCrashReportController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminHarmReportController;
+use App\Http\Controllers\Api\AdminInviteController;
 use App\Http\Controllers\Api\AdminGroupController;
 use App\Http\Controllers\Api\AdminGroupMessageController;
 use App\Http\Controllers\Api\AdminLotteryController;
@@ -20,12 +21,15 @@ use App\Http\Controllers\Api\AdminPmController;
 use App\Http\Controllers\Api\AdminPointsController;
 use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\AdminTagController;
+use App\Http\Controllers\Api\AdminTaskController;
 use App\Http\Controllers\Api\AdminUcController;
 use App\Http\Controllers\Api\AdminVideoMessageController;
 use App\Http\Controllers\Api\AdminNoticeController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminVersionController;
+use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\PointsController;
+use App\Http\Controllers\Api\TaskController;
 use Illuminate\Support\Facades\Route;
 
 // 客户端积分 / 签到（Bearer users.token，与旧站共用）
@@ -33,6 +37,16 @@ Route::middleware('user.token')->prefix('points')->group(function () {
     Route::get('/', [PointsController::class, 'index']);
     Route::post('checkin', [PointsController::class, 'checkin']);
     Route::get('logs', [PointsController::class, 'logs']);
+});
+
+Route::middleware('user.token')->prefix('invite')->group(function () {
+    Route::get('/', [InviteController::class, 'show']);
+    Route::post('bind', [InviteController::class, 'bind']);
+});
+
+Route::middleware('user.token')->prefix('tasks')->group(function () {
+    Route::get('/', [TaskController::class, 'index']);
+    Route::post('{key}/claim', [TaskController::class, 'claim'])->where('key', '[A-Za-z0-9_]+');
 });
 
 Route::prefix('admin')->group(function () {
@@ -158,6 +172,12 @@ Route::prefix('admin')->group(function () {
         Route::get('points/users', [AdminPointsController::class, 'users']);
         Route::post('points/adjust', [AdminPointsController::class, 'adjust']);
         Route::get('points/logs', [AdminPointsController::class, 'logs']);
+
+        Route::get('invites', [AdminInviteController::class, 'index']);
+        Route::get('tasks', [AdminTaskController::class, 'index']);
+        Route::post('tasks', [AdminTaskController::class, 'store']);
+        Route::put('tasks/{id}', [AdminTaskController::class, 'update'])->whereNumber('id');
+        Route::delete('tasks/{id}', [AdminTaskController::class, 'destroy'])->whereNumber('id');
 
         Route::get('player/api', [AdminPlayerController::class, 'apiConfig']);
         Route::put('player/api', [AdminPlayerController::class, 'saveApiConfig']);

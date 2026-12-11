@@ -301,6 +301,8 @@
     "manage_apps": "Apps",
     "manage_dashboard": "Dashboard",
     "manage_points": "Points",
+    "manage_invites": "Invites",
+    "manage_tasks": "Tasks",
     "manage_apps_edit": "Edit App",
     "manage_categories": "Categories",
     "manage_banners": "Banners",

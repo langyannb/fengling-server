@@ -81,7 +81,6 @@ declare namespace Api {
 
   namespace Points {
     type Type = 'checkin' | 'invite' | 'task' | 'admin' | 'exchange' | 'purchase';
-
     interface UserRow {
       id: number;
       username: string;
@@ -118,6 +117,59 @@ declare namespace Api {
       page: number;
       pageSize: number;
       types: Type[];
+    }
+  }
+
+  namespace Invite {
+    interface Record {
+      id: number;
+      code: string;
+      inviter_id: number;
+      invitee_id: number;
+      inviter_name: string;
+      inviter_username: string;
+      invitee_name: string;
+      invitee_username: string;
+      inviter_points: number;
+      invitee_points: number;
+      created_at: string;
+    }
+
+    interface List {
+      items: Record[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }
+  }
+
+  namespace Task {
+    type Condition = 'checkin' | 'invite' | 'comment' | 'manual';
+
+    interface Item {
+      id: number;
+      key: string;
+      name: string;
+      description: string;
+      points: number;
+      daily_limit: number;
+      condition_type: Condition;
+      condition_value: number;
+      enabled: boolean;
+      sort_order: number;
+      created_at: string;
+    }
+
+    interface Payload {
+      key?: string;
+      name: string;
+      description: string;
+      points: number;
+      daily_limit: number;
+      condition_type: Condition;
+      condition_value: number;
+      enabled: boolean;
+      sort_order: number;
     }
   }
 }

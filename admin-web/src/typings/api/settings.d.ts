@@ -45,6 +45,10 @@ declare namespace Api {
       checkin_base: number;
       checkin_streak_bonus: number;
       checkin_max_bonus: number;
+      invite_inviter: number;
+      invite_invitee: number;
+      invite_ip_limit: number;
+      invite_daily_cap: number;
     }
 
     interface Upload {

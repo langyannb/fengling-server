@@ -47,6 +47,7 @@ declare module "@elegant-router/types" {
     "manage_dashboard": "/manage/dashboard";
     "manage_groups": "/manage/groups";
     "manage_harm-reports": "/manage/harm-reports";
+    "manage_invites": "/manage/invites";
     "manage_lottery": "/manage/lottery";
     "manage_messages": "/manage/messages";
     "manage_notice": "/manage/notice";
@@ -54,6 +55,7 @@ declare module "@elegant-router/types" {
     "manage_pms": "/manage/pms";
     "manage_points": "/manage/points";
     "manage_settings": "/manage/settings";
+    "manage_tasks": "/manage/tasks";
     "manage_uc": "/manage/uc";
     "manage_users": "/manage/users";
     "manage_version": "/manage/version";
@@ -140,6 +142,7 @@ declare module "@elegant-router/types" {
     | "manage_dashboard"
     | "manage_groups"
     | "manage_harm-reports"
+    | "manage_invites"
     | "manage_lottery"
     | "manage_messages"
     | "manage_notice"
@@ -147,6 +150,7 @@ declare module "@elegant-router/types" {
     | "manage_pms"
     | "manage_points"
     | "manage_settings"
+    | "manage_tasks"
     | "manage_uc"
     | "manage_users"
     | "manage_version"
