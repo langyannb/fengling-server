@@ -51,6 +51,15 @@ const form = ref<Api.Settings.Data>({
     invite_ip_limit: 5,
     invite_daily_cap: 20
   },
+  payment: {
+    enabled: false,
+    pid: '10001',
+    key: '',
+    gateway: 'https://zf.xiao-jie.cn/xpay/epay/submit.php',
+    methods: 'alipay,wxpay',
+    notify_url: 'http://43.248.184.131:9851/api/pay/notify',
+    return_url: 'http://43.248.184.131:9851/'
+  },
   upload: {
     image_max_mb: 10,
     image_max_width: 1600,
@@ -81,7 +90,7 @@ const form = ref<Api.Settings.Data>({
     app_name: '',
     intro: ''
   },
-  _meta: { mail_password_configured: false }
+  _meta: { mail_password_configured: false, payment_key_configured: false }
 });
 
 const testTo = ref('');
@@ -485,6 +494,52 @@ onMounted(loadPlayer);
                 </NGridItem>
               </NGrid>
               <div class="text-12px op-60">0 表示不限制；被邀请人注册 7 天内可补填一次邀请码。</div>
+            </NForm>
+          </NTabPane>
+
+          <NTabPane name="payment" tab="支付">
+            <NForm label-placement="top" class="max-w-760px">
+              <NFormItem label="启用支付">
+                <NSwitch v-model:value="form.payment.enabled" />
+              </NFormItem>
+              <NGrid :cols="gridCols" :x-gap="16">
+                <NGridItem>
+                  <NFormItem label="商户 PID">
+                    <NInput v-model:value="form.payment.pid" placeholder="10001" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="商户密钥">
+                    <NInput
+                      v-model:value="form.payment.key"
+                      type="password"
+                      show-password-on="click"
+                      :placeholder="form._meta.payment_key_configured ? '已配置，留空不修改' : '未配置'"
+                    />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="支付方式（逗号分隔）">
+                    <NInput v-model:value="form.payment.methods" placeholder="alipay,wxpay" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="网关地址">
+                    <NInput v-model:value="form.payment.gateway" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="异步通知地址">
+                    <NInput v-model:value="form.payment.notify_url" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="同步返回地址">
+                    <NInput v-model:value="form.payment.return_url" />
+                  </NFormItem>
+                </NGridItem>
+              </NGrid>
+              <div class="text-12px op-60">密钥加密存储，只显示是否已配置；签名算法 MD5（参数 key 字典序 + 密钥）。</div>
             </NForm>
           </NTabPane>
 

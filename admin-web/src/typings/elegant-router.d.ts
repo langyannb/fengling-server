@@ -52,8 +52,10 @@ declare module "@elegant-router/types" {
     "manage_messages": "/manage/messages";
     "manage_notice": "/manage/notice";
     "manage_notifications": "/manage/notifications";
+    "manage_orders": "/manage/orders";
     "manage_pms": "/manage/pms";
     "manage_points": "/manage/points";
+    "manage_products": "/manage/products";
     "manage_settings": "/manage/settings";
     "manage_tasks": "/manage/tasks";
     "manage_uc": "/manage/uc";
@@ -147,8 +149,10 @@ declare module "@elegant-router/types" {
     | "manage_messages"
     | "manage_notice"
     | "manage_notifications"
+    | "manage_orders"
     | "manage_pms"
     | "manage_points"
+    | "manage_products"
     | "manage_settings"
     | "manage_tasks"
     | "manage_uc"

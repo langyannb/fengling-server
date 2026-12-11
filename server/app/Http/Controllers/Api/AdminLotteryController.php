@@ -228,6 +228,26 @@ class AdminLotteryController extends Controller
         return $this->ok(['deleted' => $deleted]);
     }
 
+    public function batchDeleteCodes(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $data['ids'])));
+
+        $deleted = DB::table('lottery_codes')
+            ->whereIn('id', $ids)
+            ->where('user_id', 0)
+            ->delete();
+
+        return $this->ok([
+            'deleted' => $deleted,
+            'skipped' => count($ids) - $deleted,
+        ]);
+    }
+
     public function deleteCode(int $id)
     {
         $deleted = DB::table('lottery_codes')->where('id', $id)->delete();

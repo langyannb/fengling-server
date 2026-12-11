@@ -51,6 +51,16 @@ declare namespace Api {
       invite_daily_cap: number;
     }
 
+    interface Payment {
+      enabled: boolean;
+      pid: string;
+      key: string;
+      gateway: string;
+      methods: string;
+      notify_url: string;
+      return_url: string;
+    }
+
     interface Upload {
       image_max_mb: number;
       image_max_width: number;
@@ -90,10 +100,11 @@ declare namespace Api {
       mail: Mail;
       security: Security;
       points: Points;
+      payment: Payment;
       upload: Upload;
       feature: Feature;
       links: Links;
-      _meta: { mail_password_configured: boolean };
+      _meta: { mail_password_configured: boolean; payment_key_configured: boolean };
     }
   }
 }

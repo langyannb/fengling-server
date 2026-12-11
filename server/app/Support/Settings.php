@@ -61,6 +61,15 @@ class Settings
             'invite_ip_limit' => ['int', 5],
             'invite_daily_cap' => ['int', 20],
         ],
+        'payment' => [
+            'enabled' => ['bool', false],
+            'pid' => ['string', '10001'],
+            'key' => ['secret', ''],
+            'gateway' => ['string', 'https://zf.xiao-jie.cn/xpay/epay/submit.php'],
+            'methods' => ['string', 'alipay,wxpay'],
+            'notify_url' => ['string', 'http://43.248.184.131:9851/api/pay/notify'],
+            'return_url' => ['string', 'http://43.248.184.131:9851/'],
+        ],
         'upload' => [
             'image_max_mb' => ['int', 10],
             'image_max_width' => ['int', 1600],
@@ -145,6 +154,7 @@ class Settings
 
         $result['_meta'] = [
             'mail_password_configured' => isset($rows['mail.password']) && $rows['mail.password'] !== '',
+            'payment_key_configured' => isset($rows['payment.key']) && $rows['payment.key'] !== '',
         ];
 
         return $result;
@@ -203,6 +213,22 @@ class Settings
     public static function mailPassword(): string
     {
         $row = DB::table('settings')->where('key', 'mail.password')->first();
+
+        if (! $row || $row->value === '') {
+            return '';
+        }
+
+        try {
+            return Crypt::decryptString($row->value);
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    /** 解密后的易支付商户密钥 */
+    public static function paymentKey(): string
+    {
+        $row = DB::table('settings')->where('key', 'payment.key')->first();
 
         if (! $row || $row->value === '') {
             return '';

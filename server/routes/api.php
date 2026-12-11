@@ -17,10 +17,12 @@ use App\Http\Controllers\Api\AdminLotteryController;
 use App\Http\Controllers\Api\AdminNotificationController;
 use App\Http\Controllers\Api\AdminPanLinkController;
 use App\Http\Controllers\Api\AdminPlayerController;
+use App\Http\Controllers\Api\AdminOrderController;
 use App\Http\Controllers\Api\AdminPmController;
 use App\Http\Controllers\Api\AdminPointsController;
 use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\AdminTagController;
+use App\Http\Controllers\Api\AdminProductController;
 use App\Http\Controllers\Api\AdminTaskController;
 use App\Http\Controllers\Api\AdminUcController;
 use App\Http\Controllers\Api\AdminVideoMessageController;
@@ -28,7 +30,10 @@ use App\Http\Controllers\Api\AdminNoticeController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminVersionController;
 use App\Http\Controllers\Api\InviteController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PointsController;
+use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\TaskController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,6 +53,18 @@ Route::middleware('user.token')->prefix('tasks')->group(function () {
     Route::get('/', [TaskController::class, 'index']);
     Route::post('{key}/claim', [TaskController::class, 'claim'])->where('key', '[A-Za-z0-9_]+');
 });
+
+Route::get('products', [ProductController::class, 'index']);
+
+Route::middleware('user.token')->group(function () {
+    Route::post('exchange', [ProductController::class, 'exchange']);
+    Route::get('orders', [OrderController::class, 'index']);
+    Route::post('orders', [OrderController::class, 'store']);
+    Route::get('orders/{orderNo}', [OrderController::class, 'show']);
+});
+
+// 易支付异步通知：GET/POST，无鉴权，靠 sign 验签
+Route::match(['get', 'post'], 'pay/notify', [PaymentController::class, 'notify']);
 
 Route::prefix('admin')->group(function () {
     Route::post('login', [AdminAuthController::class, 'login']);
@@ -123,6 +140,7 @@ Route::prefix('admin')->group(function () {
         Route::get('lottery/codes', [AdminLotteryController::class, 'codes']);
         Route::post('lottery/codes/import', [AdminLotteryController::class, 'importCodes']);
         Route::post('lottery/codes/clear', [AdminLotteryController::class, 'clearCodes']);
+        Route::post('lottery/codes/batch-delete', [AdminLotteryController::class, 'batchDeleteCodes']);
         Route::delete('lottery/codes/{id}', [AdminLotteryController::class, 'deleteCode'])->whereNumber('id');
         Route::get('lottery/draws', [AdminLotteryController::class, 'draws']);
         Route::get('lottery/users', [AdminLotteryController::class, 'users']);
@@ -178,6 +196,15 @@ Route::prefix('admin')->group(function () {
         Route::post('tasks', [AdminTaskController::class, 'store']);
         Route::put('tasks/{id}', [AdminTaskController::class, 'update'])->whereNumber('id');
         Route::delete('tasks/{id}', [AdminTaskController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('products', [AdminProductController::class, 'index']);
+        Route::post('products', [AdminProductController::class, 'store']);
+        Route::put('products/{id}', [AdminProductController::class, 'update'])->whereNumber('id');
+        Route::delete('products/{id}', [AdminProductController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('orders', [AdminOrderController::class, 'index']);
+        Route::post('orders/{orderNo}/fulfill', [AdminOrderController::class, 'fulfill']);
+        Route::post('orders/{orderNo}/close', [AdminOrderController::class, 'close']);
 
         Route::get('player/api', [AdminPlayerController::class, 'apiConfig']);
         Route::put('player/api', [AdminPlayerController::class, 'saveApiConfig']);

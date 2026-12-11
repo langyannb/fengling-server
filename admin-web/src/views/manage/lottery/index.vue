@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import {
   NButton,
+  NCheckbox,
   NDataTable,
   NForm,
   NFormItem,
@@ -22,6 +23,7 @@ import {
 } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
 import {
+  fetchBatchDeleteLotteryCodes,
   fetchDeleteLotteryCode,
   fetchDeleteLotteryPrize,
   fetchGetLotteryConfig,
@@ -174,6 +176,7 @@ const codeSize = ref(20);
 const codePrize = ref<number | null>(null);
 const codeUsed = ref<number | ''>('');
 const codeKeyword = ref('');
+const checkedCodeIds = ref<number[]>([]);
 
 const showImport = ref(false);
 const importPrize = ref<number | null>(null);
@@ -235,6 +238,44 @@ function handleDeleteCode(row: Api.Social.Code) {
       }
 
       window.$message?.success('已删除');
+      loadCodes();
+      loadPrizes();
+    }
+  });
+}
+
+function toggleCode(id: number, checked: boolean) {
+  if (checked) {
+    if (!checkedCodeIds.value.includes(id)) checkedCodeIds.value.push(id);
+  } else {
+    checkedCodeIds.value = checkedCodeIds.value.filter(item => item !== id);
+  }
+}
+
+function setCheckedCodes(keys: Array<string | number>) {
+  checkedCodeIds.value = keys.map(Number);
+}
+
+function handleBatchDeleteCodes() {
+  if (!checkedCodeIds.value.length) return;
+
+  const ids = [...checkedCodeIds.value];
+
+  window.$dialog?.warning({
+    title: '批量删除卡密',
+    content: `确定删除选中的 ${ids.length} 条卡密吗？已发放的卡密会被跳过，此操作不可撤销。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { data, error } = await fetchBatchDeleteLotteryCodes(ids);
+
+      if (error || !data) {
+        window.$message?.error('批量删除失败');
+        return;
+      }
+
+      window.$message?.success(`已删除 ${data.deleted} 条，跳过 ${data.skipped} 条`);
+      checkedCodeIds.value = [];
       loadCodes();
       loadPrizes();
     }
@@ -486,6 +527,7 @@ const prizeColumns: DataTableColumns<Api.Social.Prize> = [
 ];
 
 const codeColumns: DataTableColumns<Api.Social.Code> = [
+  { type: 'selection' },
   { key: 'code', title: '卡密', minWidth: 220, ellipsis: { tooltip: true } },
   { key: 'prize_name', title: '奖品', width: 120 },
   {
@@ -676,11 +718,19 @@ onMounted(() => {
             <NSelect v-model:value="codeUsed" :options="usedOptions" style="width: 130px" @update:value="handleCodeSearch" />
             <NButton type="primary" @click="handleCodeSearch">搜索</NButton>
             <NButton @click="openImport">按奖品导入</NButton>
+            <NButton type="error" ghost :disabled="!checkedCodeIds.length" @click="handleBatchDeleteCodes">
+              批量删除{{ checkedCodeIds.length ? `（${checkedCodeIds.length}）` : '' }}
+            </NButton>
           </NSpace>
 
           <div class="flex flex-col gap-8px md:hidden">
             <div v-for="row in codes" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">
               <div class="flex items-center justify-between gap-8px">
+                <NCheckbox
+                  class="flex-shrink-0"
+                  :checked="checkedCodeIds.includes(row.id)"
+                  @update:checked="value => toggleCode(row.id, value)"
+                />
                 <div class="min-w-0 flex-1">
                   <div class="truncate font-mono text-12px">{{ row.code }}</div>
                   <div class="mt-4px text-12px op-60">
@@ -700,8 +750,10 @@ onMounted(() => {
               :data="codes"
               :loading="codeLoading"
               :row-key="row => row.id"
+              :checked-row-keys="checkedCodeIds"
               :bordered="false"
               size="small"
+              @update:checked-row-keys="setCheckedCodes"
             />
           </div>
 

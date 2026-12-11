@@ -125,6 +125,14 @@ export function fetchDeleteLotteryCode(id: number) {
   return request<boolean>({ url: `/admin/lottery/codes/${id}`, method: 'delete' });
 }
 
+export function fetchBatchDeleteLotteryCodes(ids: number[]) {
+  return request<{ deleted: number; skipped: number }>({
+    url: '/admin/lottery/codes/batch-delete',
+    method: 'post',
+    data: { ids }
+  });
+}
+
 export function fetchGetLotteryDraws(params: {
   page: number;
   pageSize: number;

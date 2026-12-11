@@ -200,6 +200,28 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_products',
+        path: '/manage/products',
+        component: 'view.manage_products',
+        meta: {
+          title: 'manage_products',
+          i18nKey: 'route.manage_products',
+          icon: 'mdi:gift-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_orders',
+        path: '/manage/orders',
+        component: 'view.manage_orders',
+        meta: {
+          title: 'manage_orders',
+          i18nKey: 'route.manage_orders',
+          icon: 'mdi:receipt-text-outline',
+          group: '运营'
+        }
+      },
+      {
         name: 'manage_notifications',
         path: '/manage/notifications',
         component: 'view.manage_notifications',

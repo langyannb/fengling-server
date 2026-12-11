@@ -3,6 +3,7 @@ export * from './apps';
 export * from './content';
 export * from './people';
 export * from './points';
+export * from './shop';
 export * from './social';
 export * from './misc';
 export * from './settings';
