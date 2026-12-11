@@ -179,25 +179,24 @@ function handleClickMask() {
       </template>
 
       <!-- Mobile Sider -->
-      <template v-if="showMobileSider">
-        <aside
-          class="absolute left-0 top-0 h-full bg-white"
-          :class="[
-            commonClass,
-            mobileSiderClass,
-            style['layout-mobile-sider'],
-            siderCollapse ? 'w-0 overflow-hidden' : style['layout-sider']
-          ]"
-        >
-          <slot name="sider"></slot>
-        </aside>
-        <div
-          v-show="!siderCollapse"
-          class="absolute left-0 top-0 h-full w-full bg-[rgba(0,0,0,0.2)]"
-          :class="[style['layout-mobile-sider-mask']]"
-          @click="handleClickMask"
-        ></div>
-      </template>
+      <Teleport to="body">
+        <template v-if="showMobileSider">
+          <div
+            v-show="!siderCollapse"
+            class="fixed left-0 top-0 h-full w-full bg-[rgba(0,0,0,0.45)]"
+            style="z-index: 1000"
+            @click="handleClickMask"
+          ></div>
+          <aside
+            v-show="!siderCollapse"
+            class="fixed left-0 top-0 h-full bg-white"
+            :class="[commonClass, mobileSiderClass, style['layout-sider']]"
+            :style="{ zIndex: 1001, width: `${siderWidth}px` }"
+          >
+            <slot name="sider"></slot>
+          </aside>
+        </template>
+      </Teleport>
 
       <!-- Main Content -->
       <main

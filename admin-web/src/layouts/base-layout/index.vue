@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue';
+import { useEventListener } from '@vueuse/core';
 import { AdminLayout, LAYOUT_SCROLL_EL_ID } from '@sa/materials';
 import type { LayoutMode } from '@sa/materials';
 import { useAppStore } from '@/store/modules/app';
@@ -80,6 +81,13 @@ const isTopHybridHeaderFirst = computed(() => themeStore.layout.mode === 'top-hy
 const siderWidth = computed(() => getSiderAndCollapsedWidth(false));
 
 const siderCollapsedWidth = computed(() => getSiderAndCollapsedWidth(true));
+
+// 手机端抽屉打开时，按 Escape 收起
+useEventListener(window, 'keydown', event => {
+  if (event.key === 'Escape' && appStore.isMobile && !appStore.siderCollapse) {
+    appStore.setSiderCollapse(true);
+  }
+});
 
 function getSiderAndCollapsedWidth(isCollapsed: boolean) {
   const {

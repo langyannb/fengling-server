@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import type { RouteKey } from '@elegant-router/types';
 import { SimpleScrollbar } from '@sa/materials';
 import { GLOBAL_SIDER_MENU_ID } from '@/constants/app';
 import { useAppStore } from '@/store/modules/app';
@@ -39,6 +40,15 @@ watch(
   },
   { immediate: true }
 );
+
+/** 手机端点击菜单后收起抽屉，避免遮住刚打开的页面 */
+function handleMenuSelect(key: string) {
+  routerPushByKeyWithMetaQuery(key as RouteKey);
+
+  if (appStore.isMobile) {
+    appStore.setSiderCollapse(true);
+  }
+}
 </script>
 
 <template>
@@ -54,7 +64,7 @@ watch(
         :options="routeStore.menus"
         :inverted="inverted"
         :indent="18"
-        @update:value="routerPushByKeyWithMetaQuery"
+        @update:value="handleMenuSelect"
       />
     </SimpleScrollbar>
   </Teleport>
