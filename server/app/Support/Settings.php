@@ -51,6 +51,12 @@ class Settings
             'send_code_daily' => ['int', 10],
             'send_code_ip_hourly' => ['int', 20],
         ],
+        'points' => [
+            'checkin_enabled' => ['bool', true],
+            'checkin_base' => ['int', 10],
+            'checkin_streak_bonus' => ['int', 2],
+            'checkin_max_bonus' => ['int', 50],
+        ],
         'upload' => [
             'image_max_mb' => ['int', 10],
             'image_max_width' => ['int', 1600],

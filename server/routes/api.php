@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\AdminNotificationController;
 use App\Http\Controllers\Api\AdminPanLinkController;
 use App\Http\Controllers\Api\AdminPlayerController;
 use App\Http\Controllers\Api\AdminPmController;
+use App\Http\Controllers\Api\AdminPointsController;
 use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\AdminTagController;
 use App\Http\Controllers\Api\AdminUcController;
@@ -24,7 +25,15 @@ use App\Http\Controllers\Api\AdminVideoMessageController;
 use App\Http\Controllers\Api\AdminNoticeController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AdminVersionController;
+use App\Http\Controllers\Api\PointsController;
 use Illuminate\Support\Facades\Route;
+
+// 客户端积分 / 签到（Bearer users.token，与旧站共用）
+Route::middleware('user.token')->prefix('points')->group(function () {
+    Route::get('/', [PointsController::class, 'index']);
+    Route::post('checkin', [PointsController::class, 'checkin']);
+    Route::get('logs', [PointsController::class, 'logs']);
+});
 
 Route::prefix('admin')->group(function () {
     Route::post('login', [AdminAuthController::class, 'login']);
@@ -145,6 +154,10 @@ Route::prefix('admin')->group(function () {
         Route::get('tags', [AdminTagController::class, 'index']);
         Route::post('tags/presets', [AdminTagController::class, 'store']);
         Route::delete('tags/presets/{tag}', [AdminTagController::class, 'destroy']);
+
+        Route::get('points/users', [AdminPointsController::class, 'users']);
+        Route::post('points/adjust', [AdminPointsController::class, 'adjust']);
+        Route::get('points/logs', [AdminPointsController::class, 'logs']);
 
         Route::get('player/api', [AdminPlayerController::class, 'apiConfig']);
         Route::put('player/api', [AdminPlayerController::class, 'saveApiConfig']);

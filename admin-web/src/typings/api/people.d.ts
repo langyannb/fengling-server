@@ -27,7 +27,6 @@ declare namespace Api {
 
   namespace User {
     type Role = 'user' | 'admin';
-
     interface Item {
       id: number;
       username: string;
@@ -77,6 +76,48 @@ declare namespace Api {
       total: number;
       page: number;
       pageSize: number;
+    }
+  }
+
+  namespace Points {
+    type Type = 'checkin' | 'invite' | 'task' | 'admin' | 'exchange' | 'purchase';
+
+    interface UserRow {
+      id: number;
+      username: string;
+      nickname: string;
+      points: number;
+      checkin_count: number;
+      invite_count: number;
+      created_at: string;
+    }
+
+    interface UserList {
+      items: UserRow[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }
+
+    interface Log {
+      id: number;
+      user_id: number;
+      amount: number;
+      balance_after: number;
+      type: Type;
+      ref_id: number;
+      note: string;
+      created_at: string;
+      username: string | null;
+      nickname: string | null;
+    }
+
+    interface LogList {
+      items: Log[];
+      total: number;
+      page: number;
+      pageSize: number;
+      types: Type[];
     }
   }
 }

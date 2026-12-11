@@ -300,6 +300,7 @@
     "plugin_tables_vtable": "VTable",
     "manage_apps": "软件管理",
     "manage_dashboard": "仪表板",
+    "manage_points": "积分管理",
     "manage_apps_edit": "编辑软件",
     "manage_categories": "分类管理",
     "manage_banners": "轮播图",

@@ -2,6 +2,7 @@ export * from './auth';
 export * from './apps';
 export * from './content';
 export * from './people';
+export * from './points';
 export * from './social';
 export * from './misc';
 export * from './settings';

@@ -34,6 +34,7 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   manage_notice: () => import("@/views/manage/notice/index.vue"),
   manage_notifications: () => import("@/views/manage/notifications/index.vue"),
   manage_pms: () => import("@/views/manage/pms/index.vue"),
+  manage_points: () => import("@/views/manage/points/index.vue"),
   manage_settings: () => import("@/views/manage/settings/index.vue"),
   manage_uc: () => import("@/views/manage/uc/index.vue"),
   manage_users: () => import("@/views/manage/users/index.vue"),

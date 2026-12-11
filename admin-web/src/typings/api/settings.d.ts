@@ -40,6 +40,13 @@ declare namespace Api {
       send_code_ip_hourly: number;
     }
 
+    interface Points {
+      checkin_enabled: boolean;
+      checkin_base: number;
+      checkin_streak_bonus: number;
+      checkin_max_bonus: number;
+    }
+
     interface Upload {
       image_max_mb: number;
       image_max_width: number;
@@ -78,6 +85,7 @@ declare namespace Api {
       register: Register;
       mail: Mail;
       security: Security;
+      points: Points;
       upload: Upload;
       feature: Feature;
       links: Links;

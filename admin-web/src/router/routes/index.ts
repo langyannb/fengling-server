@@ -123,6 +123,17 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_points',
+        path: '/manage/points',
+        component: 'view.manage_points',
+        meta: {
+          title: 'manage_points',
+          i18nKey: 'route.manage_points',
+          icon: 'mdi:star-circle-outline',
+          group: '用户与社交'
+        }
+      },
+      {
         name: 'manage_groups',
         path: '/manage/groups',
         component: 'view.manage_groups',

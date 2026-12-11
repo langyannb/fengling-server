@@ -41,6 +41,12 @@ const form = ref<Api.Settings.Data>({
     send_code_daily: 10,
     send_code_ip_hourly: 20
   },
+  points: {
+    checkin_enabled: true,
+    checkin_base: 10,
+    checkin_streak_bonus: 2,
+    checkin_max_bonus: 50
+  },
   upload: {
     image_max_mb: 10,
     image_max_width: 1600,
@@ -411,6 +417,44 @@ onMounted(loadPlayer);
                   </NFormItem>
                 </NGridItem>
               </NGrid>
+            </NForm>
+          </NTabPane>
+
+          <NTabPane name="points" tab="积分">
+            <NForm label-placement="top" class="max-w-760px">
+              <NFormItem label="启用签到">
+                <NSwitch v-model:value="form.points.checkin_enabled" />
+              </NFormItem>
+              <NGrid :cols="gridCols" :x-gap="16">
+                <NGridItem>
+                  <NFormItem label="基础积分">
+                    <NInputNumber v-model:value="form.points.checkin_base" :min="0" :max="100000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="连续奖励/天">
+                    <NInputNumber
+                      v-model:value="form.points.checkin_streak_bonus"
+                      :min="0"
+                      :max="100000"
+                      class="w-full"
+                    />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="连续奖励上限">
+                    <NInputNumber
+                      v-model:value="form.points.checkin_max_bonus"
+                      :min="0"
+                      :max="100000"
+                      class="w-full"
+                    />
+                  </NFormItem>
+                </NGridItem>
+              </NGrid>
+              <div class="text-12px op-60">
+                第 N 天总积分 = 基础积分 + min((N-1) × 连续奖励/天, 上限)。
+              </div>
             </NForm>
           </NTabPane>
 
