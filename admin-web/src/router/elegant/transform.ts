@@ -187,6 +187,7 @@ const routeMap: RouteMap = {
   "manage_apps_edit": "/manage/apps/edit",
   "manage_banners": "/manage/banners",
   "manage_categories": "/manage/categories",
+  "manage_comments": "/manage/comments",
   "manage_contributors": "/manage/contributors",
   "manage_crash-reports": "/manage/crash-reports",
   "manage_groups": "/manage/groups",

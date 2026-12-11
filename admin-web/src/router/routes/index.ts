@@ -184,6 +184,16 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_comments',
+        path: '/manage/comments',
+        component: 'view.manage_comments',
+        meta: {
+          title: 'manage_comments',
+          i18nKey: 'route.manage_comments',
+          icon: 'mdi:comment-text-outline'
+        }
+      },
+      {
         name: 'manage_apps_edit',
         path: '/manage/apps/:id/edit',
         component: 'view.manage_apps_edit',

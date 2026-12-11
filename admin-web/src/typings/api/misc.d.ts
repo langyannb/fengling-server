@@ -98,6 +98,25 @@ declare namespace Api {
       icon: string;
     }
 
+    interface Comment {
+      id: number;
+      app_id: number;
+      app_name: string | null;
+      user_id: number;
+      username: string | null;
+      nickname: string | null;
+      rating: number | null;
+      content: string;
+      created_at: string;
+    }
+
+    interface CommentList {
+      items: Comment[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }
+
     interface VideoMessage {
       id: number;
       source: 'group' | 'pm';

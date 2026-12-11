@@ -23,6 +23,7 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   manage_apps: () => import("@/views/manage/apps/index.vue"),
   manage_banners: () => import("@/views/manage/banners/index.vue"),
   manage_categories: () => import("@/views/manage/categories/index.vue"),
+  manage_comments: () => import("@/views/manage/comments/index.vue"),
   manage_contributors: () => import("@/views/manage/contributors/index.vue"),
   "manage_crash-reports": () => import("@/views/manage/crash-reports/index.vue"),
   manage_groups: () => import("@/views/manage/groups/index.vue"),

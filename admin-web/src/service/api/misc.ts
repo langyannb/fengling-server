@@ -1,5 +1,18 @@
 import { request } from '../request';
 
+export function fetchGetComments(params: {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  app_id?: number | null;
+}) {
+  return request<Api.Misc.CommentList>({ url: '/admin/comments', method: 'get', params });
+}
+
+export function fetchDeleteComment(id: number) {
+  return request<boolean>({ url: `/admin/comments/${id}`, method: 'delete' });
+}
+
 export function fetchGetCrashReports(params: { page: number; pageSize: number; keyword?: string }) {
   return request<Api.Misc.CrashList>({ url: '/admin/crash-reports', method: 'get', params });
 }

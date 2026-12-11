@@ -18,17 +18,10 @@ const total = ref(0);
 const page = ref(1);
 const pageSize = ref(20);
 const keyword = ref('');
-const isActive = ref<number | ''>('');
 const parentId = ref<number | ''>('');
 
 const showForm = ref(false);
 const editing = ref<Api.Content.Category | null>(null);
-
-const activeOptions = [
-  { label: '全部状态', value: '' },
-  { label: '已启用', value: 1 },
-  { label: '已停用', value: 0 }
-];
 
 const parentOptions = computed(() => [
   { label: '全部父级', value: '' },
@@ -43,7 +36,6 @@ async function getData() {
     page: page.value,
     pageSize: pageSize.value,
     keyword: keyword.value || undefined,
-    is_active: isActive.value === '' ? undefined : isActive.value,
     parent_id: parentId.value === '' ? undefined : parentId.value
   });
 
@@ -111,17 +103,6 @@ const columns: DataTableColumns<Api.Content.Category> = [
   },
   { key: 'sort_order', title: '排序', width: 80, align: 'right' },
   {
-    key: 'is_active',
-    title: '启用',
-    width: 90,
-    align: 'center',
-    render: row => (
-      <NTag type={row.is_active ? 'success' : 'warning'} size="small">
-        {row.is_active ? '已启用' : '已停用'}
-      </NTag>
-    )
-  },
-  {
     key: 'operate',
     title: '操作',
     width: 130,
@@ -156,7 +137,6 @@ onActivated(getData);
           @clear="handleSearch"
         />
         <NSelect v-model:value="parentId" :options="parentOptions" style="width: 150px" @update:value="handleSearch" />
-        <NSelect v-model:value="isActive" :options="activeOptions" style="width: 130px" @update:value="handleSearch" />
         <NButton type="primary" @click="handleSearch">搜索</NButton>
         <NButton @click="handleCreate">新增分类</NButton>
       </NSpace>
@@ -168,9 +148,6 @@ onActivated(getData);
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-6px">
                 <span class="truncate font-medium">{{ row.name }}</span>
-                <NTag :type="row.is_active ? 'success' : 'warning'" size="tiny">
-                  {{ row.is_active ? '已启用' : '已停用' }}
-                </NTag>
               </div>
               <div class="mt-4px text-12px op-60">
                 {{ row.parent_name || '一级分类' }} · 排序 {{ row.sort_order }}

@@ -315,7 +315,8 @@
     "manage_crash-reports": "Crash Logs",
     "manage_harm-reports": "Harm Reports",
     "manage_uc": "UC Drive",
-    "manage_video": "Videos"
+    "manage_video": "Videos",
+    "manage_comments": "Comments"
   },
   "page": {
     "login": {

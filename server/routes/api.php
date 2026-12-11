@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminAppController;
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\AdminBannerController;
 use App\Http\Controllers\Api\AdminCategoryController;
+use App\Http\Controllers\Api\AdminCommentController;
 use App\Http\Controllers\Api\AdminContributorController;
 use App\Http\Controllers\Api\AdminCrashReportController;
 use App\Http\Controllers\Api\AdminHarmReportController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\AdminGroupController;
 use App\Http\Controllers\Api\AdminGroupMessageController;
 use App\Http\Controllers\Api\AdminLotteryController;
 use App\Http\Controllers\Api\AdminNotificationController;
+use App\Http\Controllers\Api\AdminPanLinkController;
 use App\Http\Controllers\Api\AdminPmController;
 use App\Http\Controllers\Api\AdminUcController;
 use App\Http\Controllers\Api\AdminVideoMessageController;
@@ -30,6 +32,13 @@ Route::prefix('admin')->group(function () {
         Route::get('apps/{id}', [AdminAppController::class, 'show'])->whereNumber('id');
         Route::put('apps/{id}', [AdminAppController::class, 'update'])->whereNumber('id');
         Route::get('category-options', [AdminAppController::class, 'categories']);
+        Route::get('apps/{id}/links', [AdminPanLinkController::class, 'index'])->whereNumber('id');
+        Route::post('apps/{id}/links', [AdminPanLinkController::class, 'store'])->whereNumber('id');
+        Route::put('apps/{id}/links/{linkId}', [AdminPanLinkController::class, 'update'])->whereNumber('id')->whereNumber('linkId');
+        Route::delete('apps/{id}/links/{linkId}', [AdminPanLinkController::class, 'destroy'])->whereNumber('id')->whereNumber('linkId');
+
+        Route::get('comments', [AdminCommentController::class, 'index']);
+        Route::delete('comments/{id}', [AdminCommentController::class, 'destroy'])->whereNumber('id');
         Route::post('upload', [AdminAppController::class, 'upload']);
 
         Route::get('categories', [AdminCategoryController::class, 'index']);

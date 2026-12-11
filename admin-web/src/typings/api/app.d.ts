@@ -49,6 +49,26 @@ declare namespace Api {
       screenshots: string;
     }
 
+    interface PanLink {
+      id: number;
+      app_id: number;
+      pan_type: string;
+      label: string;
+      url: string;
+      password: string;
+      sort_order: number;
+      is_active: boolean;
+    }
+
+    interface PanLinkPayload {
+      pan_type: string;
+      label: string;
+      url: string;
+      password: string;
+      sort_order: number;
+      is_active: boolean;
+    }
+
     interface Category {
       id: number;
       name: string;

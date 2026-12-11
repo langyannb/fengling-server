@@ -106,6 +106,13 @@ class AdminAppController extends Controller
             $data['screenshots'] = json_encode(array_values($data['screenshots']), JSON_UNESCAPED_SLASHES);
         }
 
+        // 新品由 new_until 决定（公开接口同款逻辑）：勾选 = 现在 + 7 天，取消 = null
+        if (array_key_exists('is_new', $data)) {
+            $isNew = (bool) $data['is_new'];
+            $data['is_new'] = $isNew ? 1 : 0;
+            $data['new_until'] = $isNew ? now()->addDays(7) : null;
+        }
+
         $app->fill($data)->save();
 
         return response()->json([
@@ -159,7 +166,8 @@ class AdminAppController extends Controller
             'description' => $app->description,
             'screenshots' => $app->screenshots,
             'is_active' => $app->is_active,
-            'is_new' => (bool) $app->is_new,
+            'is_new' => $app->new_until && strtotime((string) $app->new_until) > time(),
+            'new_until' => $app->new_until ? (string) $app->new_until : '',
             'is_featured' => (bool) $app->is_featured,
             'is_top' => (bool) $app->is_top,
             'release_date' => $app->release_date ? (string) $app->release_date : '',

@@ -15,6 +15,23 @@ export function fetchUpdateApp(id: number, data: Api.Apps.UpdatePayload) {
   return request<Api.Apps.Item>({ url: `/admin/apps/${id}`, method: 'put', data });
 }
 
+/** 网盘链接 */
+export function fetchGetPanLinks(appId: number) {
+  return request<Api.Apps.PanLink[]>({ url: `/admin/apps/${appId}/links` });
+}
+
+export function fetchCreatePanLink(appId: number, data: Api.Apps.PanLinkPayload) {
+  return request<Api.Apps.PanLink>({ url: `/admin/apps/${appId}/links`, method: 'post', data });
+}
+
+export function fetchUpdatePanLink(appId: number, linkId: number, data: Api.Apps.PanLinkPayload) {
+  return request<Api.Apps.PanLink>({ url: `/admin/apps/${appId}/links/${linkId}`, method: 'put', data });
+}
+
+export function fetchDeletePanLink(appId: number, linkId: number) {
+  return request<boolean>({ url: `/admin/apps/${appId}/links/${linkId}`, method: 'delete' });
+}
+
 /** 分类下拉（编辑页用） */
 export function fetchGetCategoryOptions() {
   return request<Api.Apps.Category[]>({ url: '/admin/category-options' });

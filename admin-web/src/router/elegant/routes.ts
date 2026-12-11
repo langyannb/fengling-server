@@ -100,6 +100,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_comments',
+        path: '/manage/comments',
+        component: 'view.manage_comments',
+        meta: {
+          title: 'manage_comments',
+          i18nKey: 'route.manage_comments'
+        }
+      },
+      {
         name: 'manage_contributors',
         path: '/manage/contributors',
         component: 'view.manage_contributors',

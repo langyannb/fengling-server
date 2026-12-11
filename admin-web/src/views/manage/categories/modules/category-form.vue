@@ -142,9 +142,6 @@ async function handleSave() {
           </NGridItem>
         </NGrid>
 
-        <NFormItem label="启用">
-          <NSwitch v-model:value="form.is_active" />
-        </NFormItem>
       </NForm>
 
       <template #footer>

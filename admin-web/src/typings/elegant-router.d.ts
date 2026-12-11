@@ -41,6 +41,7 @@ declare module "@elegant-router/types" {
     "manage_apps_edit": "/manage/apps/edit";
     "manage_banners": "/manage/banners";
     "manage_categories": "/manage/categories";
+    "manage_comments": "/manage/comments";
     "manage_contributors": "/manage/contributors";
     "manage_crash-reports": "/manage/crash-reports";
     "manage_groups": "/manage/groups";
@@ -130,6 +131,7 @@ declare module "@elegant-router/types" {
     | "manage_apps"
     | "manage_banners"
     | "manage_categories"
+    | "manage_comments"
     | "manage_contributors"
     | "manage_crash-reports"
     | "manage_groups"

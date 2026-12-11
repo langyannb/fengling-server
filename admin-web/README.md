@@ -37,8 +37,8 @@ src/
 
 | 菜单 | 路由 | 说明 |
 |---|---|---|
-| 软件管理 | `/manage/apps` | 列表、搜索、分类筛选、编辑（图标/截图/推荐/新品/投稿人） |
-| 分类管理 | `/manage/categories` | 两级父级、图标、排序、启用、删除保护 |
+| 软件管理 | `/manage/apps` | 列表、搜索、分类筛选、编辑（图标/截图/推荐/新品/投稿人/网盘链接） |
+| 分类管理 | `/manage/categories` | 两级父级、图标、排序、删除保护（启用开关已移除，公开接口不读） |
 | 轮播图 | `/manage/banners` | 图片上传、排序、链接、启停 |
 | 版本发布 | `/manage/version` | `settings.latest_version`、APK 上传、强制更新 |
 | 公告设置 | `/manage/notice` | 纯文本，客户端在关于页底部展示 |
@@ -54,6 +54,7 @@ src/
 | 和谐反馈 | `/manage/harm-reports` | 筛选、状态更新、详情 |
 | UC 网盘 | `/manage/uc` | 扫码登录、分享解析、导入软件（写 apps + pan_links） |
 | 视频消息 | `/manage/video` | 群/私聊视频、打开、删除 |
+| 评论管理 | `/manage/comments` | 按软件/关键字筛选、纯文本展示、删除（软删） |
 
 ## API 约定
 

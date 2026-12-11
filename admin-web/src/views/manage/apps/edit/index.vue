@@ -3,9 +3,13 @@ import { computed, onActivated, onMounted, reactive, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import { useRoute, useRouter } from 'vue-router';
 import {
+  fetchCreatePanLink,
+  fetchDeletePanLink,
   fetchGetApp,
   fetchGetCategoryOptions,
+  fetchGetPanLinks,
   fetchUpdateApp,
+  fetchUpdatePanLink,
   fetchUploadFile
 } from '@/service/api';
 
@@ -99,6 +103,7 @@ async function load() {
   }
 
   loading.value = false;
+  loadLinks();
 }
 
 async function upload(file: File, kind: 'icon' | 'shots') {
@@ -164,6 +169,89 @@ async function handleSave() {
   } finally {
     saving.value = false;
   }
+}
+
+const links = ref<Api.Apps.PanLink[]>([]);
+const showLink = ref(false);
+const editingLink = ref<Api.Apps.PanLink | null>(null);
+const linkSaving = ref(false);
+const linkForm = ref<Api.Apps.PanLinkPayload>({
+  pan_type: 'uc',
+  label: '',
+  url: '',
+  password: '',
+  sort_order: 0,
+  is_active: true
+});
+
+const panOptions = [
+  { label: 'UC 网盘', value: 'uc' },
+  { label: '百度网盘', value: 'baidu' },
+  { label: '夸克网盘', value: 'quark' },
+  { label: '阿里云盘', value: 'aliyun' },
+  { label: '其他', value: 'other' }
+];
+
+async function loadLinks() {
+  if (!appId.value) return;
+
+  const { data } = await fetchGetPanLinks(appId.value);
+  if (data) links.value = data;
+}
+
+function openLink(link: Api.Apps.PanLink | null = null) {
+  editingLink.value = link;
+  Object.assign(linkForm.value, {
+    pan_type: link?.pan_type || 'uc',
+    label: link?.label || '',
+    url: link?.url || '',
+    password: link?.password || '',
+    sort_order: link?.sort_order ?? 0,
+    is_active: link?.is_active ?? true
+  });
+  showLink.value = true;
+}
+
+async function saveLink() {
+  if (!linkForm.value.url.trim()) {
+    window.$message?.error('链接不能为空');
+    return;
+  }
+
+  linkSaving.value = true;
+  const { error } = editingLink.value
+    ? await fetchUpdatePanLink(appId.value, editingLink.value.id, { ...linkForm.value })
+    : await fetchCreatePanLink(appId.value, { ...linkForm.value });
+  linkSaving.value = false;
+
+  if (error) {
+    window.$message?.error('保存失败');
+    return;
+  }
+
+  window.$message?.success('保存成功');
+  showLink.value = false;
+  loadLinks();
+}
+
+function deleteLink(link: Api.Apps.PanLink) {
+  window.$dialog?.warning({
+    title: '删除网盘链接',
+    content: `确定删除「${link.label || link.url}」吗？客户端下载区会立即少一个入口。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { error } = await fetchDeletePanLink(appId.value, link.id);
+
+      if (error) {
+        window.$message?.error('删除失败');
+        return;
+      }
+
+      window.$message?.success('已删除');
+      loadLinks();
+    }
+  });
 }
 
 let loadedId = 0;
@@ -245,6 +333,7 @@ onActivated(loadIfNeeded);
           <NFormItem label="标记">
             <NSpace size="large">
               <NCheckbox v-model:checked="form.is_new">新品</NCheckbox>
+              <span class="text-12px op-60">按 new_until 计算，勾选后 7 天内显示</span>
               <NCheckbox v-model:checked="form.is_featured">首页推荐</NCheckbox>
               <NCheckbox v-model:checked="form.is_top">置顶</NCheckbox>
             </NSpace>
@@ -282,6 +371,34 @@ onActivated(loadIfNeeded);
             </div>
           </NFormItem>
 
+          <NDivider>网盘链接</NDivider>
+          <NAlert type="info" :bordered="false" class="mb-12px">
+            客户端详情页的下载入口来自这里，至少保留一条可用链接。
+          </NAlert>
+          <div class="mb-12px flex flex-col gap-8px">
+            <div
+              v-for="link in links"
+              :key="link.id"
+              class="flex flex-wrap items-center justify-between gap-8px rounded-8px bg-#f7f8fa p-10px dark:bg-#1f1f23"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-6px">
+                  <NTag size="tiny">{{ link.pan_type }}</NTag>
+                  <span class="truncate text-14px font-medium">{{ link.label || '未命名' }}</span>
+                  <NTag v-if="!link.is_active" type="warning" size="tiny">停用</NTag>
+                </div>
+                <div class="mt-4px truncate text-12px op-60">{{ link.url }}</div>
+                <div v-if="link.password" class="text-12px op-60">提取码：{{ link.password }}</div>
+              </div>
+              <NSpace :size="6" class="flex-shrink-0">
+                <NButton size="tiny" @click="openLink(link)">编辑</NButton>
+                <NButton size="tiny" type="error" ghost @click="deleteLink(link)">删除</NButton>
+              </NSpace>
+            </div>
+            <div v-if="!links.length" class="py-8px text-12px op-60">暂无链接</div>
+          </div>
+          <NButton class="mb-16px" @click="openLink()">新增链接</NButton>
+
           <NSpace>
             <NButton type="primary" :loading="saving" :disabled="loading" @click="handleSave">保存</NButton>
             <NButton @click="router.push('/manage/apps')">取消</NButton>
@@ -289,6 +406,47 @@ onActivated(loadIfNeeded);
         </NForm>
       </NSpin>
     </NCard>
+
+    <NModal v-model:show="showLink" preset="card" title="网盘链接" :style="{ width: isMobile ? 'calc(100vw - 24px)' : '520px' }">
+      <NForm label-placement="top">
+        <NGrid :cols="gridCols" :x-gap="16">
+          <NGridItem>
+            <NFormItem label="类型">
+              <NSelect v-model:value="linkForm.pan_type" :options="panOptions" />
+            </NFormItem>
+          </NGridItem>
+          <NGridItem>
+            <NFormItem label="标签">
+              <NInput v-model:value="linkForm.label" placeholder="如 UC 网盘" maxlength="50" />
+            </NFormItem>
+          </NGridItem>
+        </NGrid>
+        <NFormItem label="链接" required>
+          <NInput v-model:value="linkForm.url" placeholder="https://" />
+        </NFormItem>
+        <NGrid :cols="gridCols" :x-gap="16">
+          <NGridItem>
+            <NFormItem label="提取码">
+              <NInput v-model:value="linkForm.password" maxlength="50" />
+            </NFormItem>
+          </NGridItem>
+          <NGridItem>
+            <NFormItem label="排序">
+              <NInputNumber v-model:value="linkForm.sort_order" class="w-full" />
+            </NFormItem>
+          </NGridItem>
+        </NGrid>
+        <NFormItem label="启用">
+          <NSwitch v-model:value="linkForm.is_active" />
+        </NFormItem>
+      </NForm>
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="showLink = false">取消</NButton>
+          <NButton type="primary" :loading="linkSaving" @click="saveLink">保存</NButton>
+        </NSpace>
+      </template>
+    </NModal>
   </div>
 </template>
 
