@@ -22,7 +22,7 @@ class AdminNoticeController extends Controller
     public function update(Request $request)
     {
         $data = $request->validate([
-            'content' => ['nullable', 'string', 'max:5000'],
+            'content' => ['nullable', 'string', 'max:'.max(1, (int) Settings::get('content.notice_max', 5000))],
             'mode' => ['nullable', 'in:every,daily,once'],
             'enabled' => ['nullable', 'boolean'],
         ]);

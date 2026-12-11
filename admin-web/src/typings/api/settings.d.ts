@@ -15,6 +15,8 @@ declare namespace Api {
       enabled: boolean;
       require_email: boolean;
       require_captcha: boolean;
+      invite_policy: 'none' | 'optional' | 'required';
+      default_role: 'user' | 'admin';
       username_min: number;
       username_max: number;
       password_min: number;
@@ -38,6 +40,8 @@ declare namespace Api {
       send_code_interval: number;
       send_code_daily: number;
       send_code_ip_hourly: number;
+      email_code_ttl_minutes: number;
+      captcha_ttl_seconds: number;
     }
 
     interface Points {
@@ -49,6 +53,7 @@ declare namespace Api {
       invite_invitee: number;
       invite_ip_limit: number;
       invite_daily_cap: number;
+      invite_bind_days: number;
     }
 
     interface Payment {
@@ -69,6 +74,7 @@ declare namespace Api {
       video_max_mb: number;
       video_total_mb: number;
       video_keep_days: number;
+      video_max_duration: number;
     }
 
     interface Feature {
@@ -78,6 +84,19 @@ declare namespace Api {
       lottery_enabled: boolean;
       social_enabled: boolean;
       harm_report_enabled: boolean;
+      download_requires_login: boolean;
+    }
+
+    interface Content {
+      comment_max_length: number;
+      chat_max_length: number;
+      nickname_max: number;
+      bio_max: number;
+      group_name_max: number;
+      group_desc_max: number;
+      group_notice_max: number;
+      notice_max: number;
+      tag_max: number;
     }
 
     interface Links {
@@ -102,6 +121,7 @@ declare namespace Api {
       points: Points;
       payment: Payment;
       upload: Upload;
+      content: Content;
       feature: Feature;
       links: Links;
       _meta: { mail_password_configured: boolean; payment_key_configured: boolean };

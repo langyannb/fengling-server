@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -65,8 +66,8 @@ class AdminUserController extends Controller
 
         // 只允许这三个字段，密码与 token 不接受外部修改
         $data = $request->validate([
-            'nickname' => ['nullable', 'string', 'max:50'],
-            'bio' => ['nullable', 'string', 'max:255'],
+            'nickname' => ['nullable', 'string', 'max:'.max(1, (int) Settings::get('content.nickname_max', 20))],
+            'bio' => ['nullable', 'string', 'max:'.max(1, (int) Settings::get('content.bio_max', 100))],
             'tags' => ['nullable', 'string', 'max:255'],
             'role' => ['required', 'string', 'in:user,admin'],
             'is_active' => ['required', 'boolean'],

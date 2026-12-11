@@ -31,7 +31,7 @@ const form = ref<Api.Settings.Data>({
     min_app_version: '',
     maintenance_message: ''
   },
-  register: { enabled: true, require_email: false, require_captcha: false, username_min: 3, username_max: 20, password_min: 6 },
+  register: { enabled: true, require_email: false, require_captcha: false, invite_policy: 'optional', default_role: 'user', username_min: 3, username_max: 20, password_min: 6 },
   mail: { enabled: false, host: '', port: 465, secure: 'ssl', username: '', password: '', from_address: '', from_name: '' },
   security: {
     captcha_enabled: false,
@@ -39,7 +39,9 @@ const form = ref<Api.Settings.Data>({
     login_lock_seconds: 600,
     send_code_interval: 60,
     send_code_daily: 10,
-    send_code_ip_hourly: 20
+    send_code_ip_hourly: 20,
+    email_code_ttl_minutes: 5,
+    captcha_ttl_seconds: 180
   },
   points: {
     checkin_enabled: true,
@@ -49,7 +51,8 @@ const form = ref<Api.Settings.Data>({
     invite_inviter: 50,
     invite_invitee: 30,
     invite_ip_limit: 5,
-    invite_daily_cap: 20
+    invite_daily_cap: 20,
+    invite_bind_days: 7
   },
   payment: {
     enabled: false,
@@ -67,7 +70,19 @@ const form = ref<Api.Settings.Data>({
     apk_max_mb: 150,
     video_max_mb: 100,
     video_total_mb: 600,
-    video_keep_days: 0
+    video_keep_days: 0,
+    video_max_duration: 3600
+  },
+  content: {
+    comment_max_length: 1000,
+    chat_max_length: 500,
+    nickname_max: 20,
+    bio_max: 100,
+    group_name_max: 20,
+    group_desc_max: 100,
+    group_notice_max: 500,
+    notice_max: 5000,
+    tag_max: 10
   },
   feature: {
     video_enabled: true,
@@ -75,7 +90,8 @@ const form = ref<Api.Settings.Data>({
     comments_need_review: false,
     lottery_enabled: true,
     social_enabled: true,
-    harm_report_enabled: true
+    harm_report_enabled: true,
+    download_requires_login: false
   },
   links: {
     qq_group: '',
@@ -111,6 +127,17 @@ const secureOptions = [
   { label: 'SSL', value: 'ssl' },
   { label: 'TLS', value: 'tls' },
   { label: '不加密', value: 'none' }
+];
+
+const invitePolicyOptions = [
+  { label: '关闭（不显示邀请码）', value: 'none' },
+  { label: '可选（可填可不填）', value: 'optional' },
+  { label: '必填（必须有有效邀请码）', value: 'required' }
+];
+
+const defaultRoleOptions = [
+  { label: '普通用户', value: 'user' },
+  { label: '管理员', value: 'admin' }
 ];
 
 async function load() {
@@ -321,6 +348,16 @@ onMounted(loadPlayer);
               </NSpace>
               <NGrid :cols="gridCols" :x-gap="16">
                 <NGridItem>
+                  <NFormItem label="邀请码策略">
+                    <NSelect v-model:value="form.register.invite_policy" :options="invitePolicyOptions" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="默认角色">
+                    <NSelect v-model:value="form.register.default_role" :options="defaultRoleOptions" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
                   <NFormItem label="用户名最短">
                     <NInputNumber v-model:value="form.register.username_min" :min="1" :max="50" class="w-full" />
                   </NFormItem>
@@ -429,6 +466,26 @@ onMounted(loadPlayer);
                     <NInputNumber v-model:value="form.security.send_code_ip_hourly" :min="0" class="w-full" />
                   </NFormItem>
                 </NGridItem>
+                <NGridItem>
+                  <NFormItem label="邮箱验证码有效期（分钟）">
+                    <NInputNumber
+                      v-model:value="form.security.email_code_ttl_minutes"
+                      :min="1"
+                      :max="60"
+                      class="w-full"
+                    />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="图形验证码有效期（秒）">
+                    <NInputNumber
+                      v-model:value="form.security.captcha_ttl_seconds"
+                      :min="30"
+                      :max="1800"
+                      class="w-full"
+                    />
+                  </NFormItem>
+                </NGridItem>
               </NGrid>
             </NForm>
           </NTabPane>
@@ -490,6 +547,11 @@ onMounted(loadPlayer);
                 <NGridItem>
                   <NFormItem label="邀请人每日上限">
                     <NInputNumber v-model:value="form.points.invite_daily_cap" :min="0" :max="10000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="补填邀请码时限（天）">
+                    <NInputNumber v-model:value="form.points.invite_bind_days" :min="1" :max="365" class="w-full" />
                   </NFormItem>
                 </NGridItem>
               </NGrid>
@@ -581,6 +643,11 @@ onMounted(loadPlayer);
                     <NInputNumber v-model:value="form.upload.video_keep_days" :min="0" class="w-full" />
                   </NFormItem>
                 </NGridItem>
+                <NGridItem>
+                  <NFormItem label="视频最长时长（秒）">
+                    <NInputNumber v-model:value="form.upload.video_max_duration" :min="1" :max="21600" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
               </NGrid>
             </NForm>
           </NTabPane>
@@ -616,6 +683,63 @@ onMounted(loadPlayer);
                 <NGridItem>
                   <NFormItem label="和谐反馈">
                     <NSwitch v-model:value="form.feature.harm_report_enabled" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="下载需登录">
+                    <NSwitch v-model:value="form.feature.download_requires_login" />
+                  </NFormItem>
+                </NGridItem>
+              </NGrid>
+            </NForm>
+          </NTabPane>
+
+          <NTabPane name="content" tab="内容">
+            <NForm label-placement="top" class="max-w-760px">
+              <NGrid :cols="gridCols" :x-gap="16">
+                <NGridItem>
+                  <NFormItem label="评论最大字数">
+                    <NInputNumber v-model:value="form.content.comment_max_length" :min="1" :max="10000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="聊天最大字数">
+                    <NInputNumber v-model:value="form.content.chat_max_length" :min="1" :max="5000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="昵称最大字数">
+                    <NInputNumber v-model:value="form.content.nickname_max" :min="1" :max="50" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="简介最大字数">
+                    <NInputNumber v-model:value="form.content.bio_max" :min="1" :max="500" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="群名最大字数">
+                    <NInputNumber v-model:value="form.content.group_name_max" :min="1" :max="50" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="群简介最大字数">
+                    <NInputNumber v-model:value="form.content.group_desc_max" :min="1" :max="500" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="群公告最大字数">
+                    <NInputNumber v-model:value="form.content.group_notice_max" :min="1" :max="5000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="系统公告最大字数">
+                    <NInputNumber v-model:value="form.content.notice_max" :min="1" :max="50000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="用户标签最大字数">
+                    <NInputNumber v-model:value="form.content.tag_max" :min="1" :max="50" class="w-full" />
                   </NFormItem>
                 </NGridItem>
               </NGrid>

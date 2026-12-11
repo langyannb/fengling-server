@@ -54,8 +54,8 @@ class InviteController extends Controller
             return $this->fail('你已经绑定过邀请码了');
         }
 
-        if ($user->created_at && Carbon::parse($user->created_at)->lt(now()->subDays(7))) {
-            return $this->fail('注册超过 7 天，不能再补填邀请码');
+        if ($user->created_at && Carbon::parse($user->created_at)->lt(now()->subDays(max(1, (int) Settings::get('points.invite_bind_days', 7))))) {
+            return $this->fail('注册超过 '.max(1, (int) Settings::get('points.invite_bind_days', 7)).' 天，不能再补填邀请码');
         }
 
         $inviter = User::where('invite_code', $code)->where('is_active', true)->first();

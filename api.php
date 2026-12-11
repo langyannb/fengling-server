@@ -318,7 +318,7 @@ try {
             $st->execute([$ip]);
             if ($ipHourly > 0 && (int)$st->fetchColumn() >= $ipHourly) json_error('操作过于频繁, 请稍后再试');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))')
+            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ' . max(1, min(60, cfg_int('security.email_code_ttl_minutes', 5))) . ' MINUTE))')
                 ->execute([$email, $code, $purpose, $ip]);
             if (!Mailer::sendCode($email, $code, $purpose)) {
                 error_log('[send_code] 邮件发送失败: ' . $email);
@@ -335,6 +335,12 @@ try {
             $email    = trim((string)param('email', ''));
             $code     = trim((string)param('code', ''));
             $inviteCode = strtoupper(trim((string)param('invite_code', '')));
+            $invitePolicy = setting_get('register.invite_policy', 'optional');
+            if ($invitePolicy === 'none') {
+                $inviteCode = '';
+            } elseif ($invitePolicy === 'required' && $inviteCode === '') {
+                json_error('邀请码必填');
+            }
             $requireEmail = cfg_bool('register.require_email', true);
             $inviter = null;
             $ip = client_ip();
@@ -346,11 +352,19 @@ try {
                 $limitError = invite_limit_error((int)$inviter['id'], $ip);
                 if ($limitError !== null) json_error($limitError);
             }
-            if (!preg_match('/^[A-Za-z0-9_]{3,20}$/', $username)) json_error('用户名只能包含字母数字下划线(3-20位)');
-            if (strlen($password) < 6) json_error('密码至少 6 位');
+            $uMin = max(1, min(30, cfg_int('register.username_min', 3)));
+            $uMax = max($uMin, min(50, cfg_int('register.username_max', 20)));
+            $pMin = max(6, min(72, cfg_int('register.password_min', 6)));
+            $nickMax = max(1, min(50, cfg_int('content.nickname_max', 20)));
+            if (!preg_match('/^[A-Za-z0-9_]{' . $uMin . ',' . $uMax . '}$/', $username)) {
+                json_error('用户名只能包含字母数字下划线(' . $uMin . '-' . $uMax . '位)');
+            }
+            if (strlen($password) < $pMin) json_error('密码至少 ' . $pMin . ' 位');
             if ($requireEmail && !filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
             if ($nickname === '') $nickname = $username;
-            if (mb_strlen($nickname) > 20) json_error('昵称不能超过 20 个字');
+            if (mb_strlen($nickname) > $nickMax) json_error('昵称不能超过 ' . $nickMax . ' 个字');
+            $defaultRole = setting_get('register.default_role', 'user');
+            if (!in_array($defaultRole, ['user', 'admin'], true)) $defaultRole = 'user';
             $st = db()->prepare('SELECT id FROM users WHERE username = ?');
             $st->execute([$username]);
             if ($st->fetch()) json_error('用户名已存在');
@@ -373,8 +387,8 @@ try {
             // QQ 邮箱注册: 自动把 QQ 头像作为默认头像 (用户之后可在「我的 - 账号」里改)
             $qqAvatar = qq_avatar_from_email($email);
             $myInviteCode = invite_code_new();
-            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at, invite_code) VALUES (?, ?, ?, ?, ?, ?, 'user', NOW(), ?)")
-                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar, $myInviteCode]);
+            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at, invite_code) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)")
+                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar, $defaultRole, $myInviteCode]);
             $uid = (int)db()->lastInsertId();
             if ($inviter) {
                 invite_apply((int)$inviter['id'], $uid, $inviteCode, $ip);
@@ -403,12 +417,12 @@ try {
             if (has_param('nickname')) {
                 $nickname = trim((string)param('nickname', ''));
                 if ($nickname === '') json_error('昵称不能为空');
-                if (mb_strlen($nickname) > 20) json_error('昵称不能超过 20 个字');
+                if (mb_strlen($nickname) > max(1, cfg_int('content.nickname_max', 20))) json_error('昵称不能超过 ' . max(1, cfg_int('content.nickname_max', 20)) . ' 个字');
                 $fields[] = 'nickname = ?'; $args[] = $nickname;
             }
             if (has_param('bio')) {
                 $bio = trim((string)param('bio', ''));
-                if (mb_strlen($bio) > 100) json_error('简介不能超过 100 个字');
+                if (mb_strlen($bio) > max(1, cfg_int('content.bio_max', 100))) json_error('简介不能超过 ' . max(1, cfg_int('content.bio_max', 100)) . ' 个字');
                 $fields[] = 'bio = ?'; $args[] = $bio;
             }
             if (has_param('avatar')) {
@@ -452,7 +466,7 @@ try {
             $me  = current_user_or_401();
             $old = (string)param('old_password', '');
             $new = (string)param('new_password', '');
-            if (strlen($new) < 6) json_error('密码至少 6 位');
+            if (strlen($new) < max(6, cfg_int('register.password_min', 6))) json_error('密码至少 ' . max(6, cfg_int('register.password_min', 6)) . ' 位');
             if (!password_verify($old, $me['password'])) json_error('原密码不正确');
             db()->prepare('UPDATE users SET password = ? WHERE id = ?')
                 ->execute([password_hash($new, PASSWORD_DEFAULT), $me['id']]);
@@ -508,8 +522,8 @@ try {
             if ($username !== '' && !preg_match('/^[A-Za-z0-9_]{3,20}$/', $username)) json_error('用户名只能包含字母数字下划线(3-20位)');
             if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
             if ($nickname === '' && $username !== '') $nickname = $username;
-            if (mb_strlen($nickname) > 20) json_error('昵称不能超过 20 个字');
-            if (mb_strlen($bio) > 100) json_error('简介不能超过 100 个字');
+            if (mb_strlen($nickname) > max(1, cfg_int('content.nickname_max', 20))) json_error('昵称不能超过 ' . max(1, cfg_int('content.nickname_max', 20)) . ' 个字');
+            if (mb_strlen($bio) > max(1, cfg_int('content.bio_max', 100))) json_error('简介不能超过 ' . max(1, cfg_int('content.bio_max', 100)) . ' 个字');
             $st = db()->prepare('SELECT id FROM users WHERE username = ? AND id <> ?');
             $st->execute([$username, $id]);
             if ($st->fetch()) json_error('用户名已存在');
@@ -540,7 +554,7 @@ try {
                 $fields = ['username = ?', 'nickname = ?', 'email = ?', 'role = ?', 'is_active = ?', 'bio = ?'];
                 $args   = [$username, $nickname, $emailVal, $role, $active, $bio];
                 if ($password !== '') {
-                    if (strlen($password) < 6) json_error('密码至少 6 位');
+                    if (strlen($password) < max(6, cfg_int('register.password_min', 6))) json_error('密码至少 ' . max(6, cfg_int('register.password_min', 6)) . ' 位');
                     $fields[] = 'password = ?';
                     $args[]   = password_hash($password, PASSWORD_DEFAULT);
                 }
@@ -568,7 +582,7 @@ try {
                     notify_push($id, '账号已恢复', "你的账号已由管理员解除封禁, 现在可以正常登录使用了。", 'admin');
                 }
             } else {
-                if (strlen($password) < 6) json_error('密码至少 6 位');
+                if (strlen($password) < max(6, cfg_int('register.password_min', 6))) json_error('密码至少 ' . max(6, cfg_int('register.password_min', 6)) . ' 位');
                 $emailVal = $email === '' ? null : $email;
                 // 后台新建用户时填了 QQ 邮箱: 自动给一个 QQ 头像
                 $qqAvatarNew = qq_avatar_from_email($email);
@@ -629,7 +643,7 @@ try {
             $st->execute([$ip]);
             if ($ipHourly > 0 && (int)$st->fetchColumn() >= $ipHourly) json_error('操作过于频繁, 请稍后再试');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))')
+            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ' . max(1, min(60, cfg_int('security.email_code_ttl_minutes', 5))) . ' MINUTE))')
                 ->execute([$email, $code, 'verify', $ip]);
             if (!Mailer::sendCode($email, $code, 'verify')) {
                 error_log('[email_verify_send] 邮件发送失败: ' . $email);
@@ -991,7 +1005,7 @@ try {
             }
             $msgType = $video !== '' ? 'video' : '';
             if ($content === '' && $image === '' && $video === '') json_error('消息内容不能为空');
-            if (mb_strlen($content) > 500) json_error('消息不能超过 500 个字');
+            if (mb_strlen($content) > max(1, cfg_int('content.chat_max_length', 500))) json_error('消息不能超过 ' . max(1, cfg_int('content.chat_max_length', 500)) . ' 个字');
             $cid = pm_conv_id($meId, $toId, true);
             if ($cid <= 0) json_error('会话创建失败, 请稍后重试');
             $st = db()->prepare('SELECT created_at FROM social_pm_messages WHERE from_user = ? ORDER BY id DESC LIMIT 1');
@@ -1238,7 +1252,7 @@ try {
             if (!isset($mimeMap[$realMime])) json_error('只支持 jpg / png / webp 图片');
             $ext = $mimeMap[$realMime];
             $w = (int)$info[0]; $h = (int)$info[1];
-            $raw = compress_image($raw, $ext, 1600, 82);
+            $raw = compress_image($raw, $ext, max(100, cfg_int('upload.image_max_width', 1600)), max(1, min(100, cfg_int('upload.image_quality', 82))));
             $mime = $ext === 'jpg' ? 'image/jpeg' : ($ext === 'png' ? 'image/png' : 'image/webp');
             $key = s3_key('chat', $ext);
             if (!s3_upload_bytes($raw, $key, $mime)) json_error('上传失败, 请稍后重试');
@@ -1347,7 +1361,7 @@ try {
             }
             $msgType = $video !== '' ? 'video' : '';
             if ($content === '' && $image === '' && $video === '') json_error('消息内容不能为空');
-            if (mb_strlen($content) > 500) json_error('消息不能超过 500 个字');
+            if (mb_strlen($content) > max(1, cfg_int('content.chat_max_length', 500))) json_error('消息不能超过 ' . max(1, cfg_int('content.chat_max_length', 500)) . ' 个字');
             // 图片/视频消息在通知里统一显示 [图片] / [视频]
             $notifyText = $content !== '' ? mb_substr($content, 0, 80) : ($video !== '' ? '[视频]' : '[图片]');
             $st = db()->prepare('SELECT created_at FROM social_messages WHERE user_id = ? AND group_id = ? ORDER BY id DESC LIMIT 1');
@@ -1465,7 +1479,7 @@ try {
             $gid = (int)param('group_id', 0);
             $g = social_group_or_404($gid, true);
             $notice = trim((string)param('notice', ''));
-            if (mb_strlen($notice) > 500) json_error('公告不能超过 500 个字');
+            if (mb_strlen($notice) > max(1, cfg_int('content.group_notice_max', 500))) json_error('公告不能超过 ' . max(1, cfg_int('content.group_notice_max', 500)) . ' 个字');
             db()->prepare('UPDATE social_groups SET notice = ? WHERE id = ?')->execute([$notice, $gid]);
             // 公告是重要信息, 开了免打扰也提醒 (和 QQ 一样); P0: 只提醒群成员
             if ($notice !== '') {
@@ -1886,7 +1900,7 @@ try {
                 if ($oldN0) $name = (string)($oldN0['name'] ?? '');
             }
             if ($name === '') json_error('群组名称不能为空');
-            if (mb_strlen($name) > 20) json_error('群组名称不能超过 20 个字');
+            if (mb_strlen($name) > max(1, cfg_int('content.group_name_max', 20))) json_error('群组名称不能超过 ' . max(1, cfg_int('content.group_name_max', 20)) . ' 个字');
             $icon = trim((string)param('icon', ''));
             // 群组头像上传: 表单带 icon_file 文件时优先, 压缩到 256 宽后传对象存储
             if (isset($_FILES['icon_file']) && is_array($_FILES['icon_file']) && (int)($_FILES['icon_file']['error'] ?? 4) === 0) {
@@ -1905,7 +1919,7 @@ try {
                 $icon = S3_PUBLIC_URL . '/' . $keyIcon;
             }
             $desc = trim((string)param('description', ''));
-            if (mb_strlen($desc) > 100) json_error('简介不能超过 100 个字');
+            if (mb_strlen($desc) > max(1, cfg_int('content.group_desc_max', 100))) json_error('简介不能超过 ' . max(1, cfg_int('content.group_desc_max', 100)) . ' 个字');
             $sort = (int)param('sort_order', 0);
             $active = (int)param('is_active', 1) === 1 ? 1 : 0;
             // 全体禁言: 仅当调用方显式提交 all_muted 时才写库 (一键启用/停用不会误清)
@@ -2907,6 +2921,9 @@ try {
             $stmt->execute([$id]);
             $link = $stmt->fetch();
             if (!$link) json_error('链接不存在');
+            if (cfg_bool('feature.download_requires_login', false) && !current_user()) {
+                json_error('请先登录后再下载', 401);
+            }
             // 记录点击
             db()->prepare('INSERT INTO clicks (link_id, ip, user_agent, referer) VALUES (?, ?, ?, ?)')
                 ->execute([$id, client_ip(), substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255), substr($_SERVER['HTTP_REFERER'] ?? '', 0, 255)]);
@@ -2933,7 +2950,7 @@ try {
             if ($raw === false) json_error('读取文件失败');
             // 图片自动压缩 (压到 1600px 宽内, JPEG/WebP 质量 80) — 不占服务器磁盘
             if (!$isApk && in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-                $raw = compress_image($raw, $ext, 1600, 80);
+                $raw = compress_image($raw, $ext, max(100, cfg_int('upload.image_max_width', 1600)), max(1, min(100, cfg_int('upload.image_quality', 82))));
             }
             // 上传到雨云 S3 (不落服务器磁盘, 不耗服务器存储)
             $key = s3_key($isApk ? 'files' : 'images', $ext);
@@ -3433,7 +3450,7 @@ try {
             if (!$st->fetch()) json_error('软件不存在');
             $content = trim((string)param('content', ''));
             if ($content === '') json_error('评论内容不能为空');
-            if (mb_strlen($content) > 1000) json_error('评论内容不能超过 1000 字');
+            if (mb_strlen($content) > max(1, cfg_int('content.comment_max_length', 1000))) json_error('评论内容不能超过 ' . max(1, cfg_int('content.comment_max_length', 1000)) . ' 字');
             // 评分可选; 传了就必须是 1-5
             $rating = null;
             if (has_param('rating') && param('rating') !== '' && param('rating') !== null) {
@@ -3916,7 +3933,7 @@ function captcha_generate(): array
     }
     $token = bin2hex(random_bytes(16));
     try {
-        db()->prepare('INSERT INTO captcha_codes (token, code, ip, used, expires_at) VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 180 SECOND))')
+        db()->prepare('INSERT INTO captcha_codes (token, code, ip, used, expires_at) VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL ' . max(30, min(1800, cfg_int('security.captcha_ttl_seconds', 180))) . ' SECOND))')
             ->execute([$token, $code, client_ip()]);
         db()->exec('DELETE FROM captcha_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)');
     } catch (Exception $e) {
@@ -4360,7 +4377,7 @@ function user_tags_arr($u): array
     $out = [];
     foreach (explode(',', $raw) as $t) {
         $t = trim($t);
-        if ($t === '' || mb_strlen($t) > 10) continue;
+        if ($t === '' || mb_strlen($t) > max(1, cfg_int('content.tag_max', 10))) continue;
         if (!in_array($t, $out, true)) $out[] = $t;
         if (count($out) >= 5) break;
     }
@@ -4374,7 +4391,7 @@ function user_tags_str(string $raw): string
     $out = [];
     foreach ($parts as $t) {
         $t = trim((string)$t);
-        if ($t === '' || mb_strlen($t) > 10) continue;
+        if ($t === '' || mb_strlen($t) > max(1, cfg_int('content.tag_max', 10))) continue;
         if (!in_array($t, $out, true)) $out[] = $t;
         if (count($out) >= 5) break;
     }
@@ -4517,8 +4534,9 @@ function video_meta_params(): array
     $h = (int)param('video_h', 0);
     $d = (int)param('video_duration', 0);
     $s = (int)param('video_size', 0);
+    $maxDuration = max(1, cfg_int('upload.video_max_duration', 3600));
     if ($w < 0 || $w > 10000 || $h < 0 || $h > 10000) json_error('视频尺寸参数不合法');
-    if ($d < 0 || $d > 3600) json_error('视频时长参数不合法 (最长 60 分钟)');
+    if ($d < 0 || $d > $maxDuration) json_error('视频时长参数不合法 (最长 ' . round($maxDuration / 60) . ' 分钟)');
     if ($s < 0 || $s > 2147483647) json_error('视频大小参数不合法');
     return [$w, $h, $d, $s];
 }
@@ -4778,10 +4796,14 @@ function site_settings(): array
     if ($cache !== null) return $cache;
     $keys = [
         'register.enabled', 'register.require_email', 'register.require_captcha',
+        'register.invite_policy', 'register.default_role', 'register.username_min', 'register.username_max', 'register.password_min',
         'security.captcha_enabled', 'security.login_max_attempts', 'security.login_lock_seconds',
         'security.send_code_interval', 'security.send_code_daily', 'security.send_code_ip_hourly',
-        'upload.image_max_mb', 'upload.apk_max_mb',
-        'feature.comments_enabled', 'feature.video_enabled',
+        'security.email_code_ttl_minutes', 'security.captcha_ttl_seconds',
+        'upload.image_max_mb', 'upload.image_max_width', 'upload.image_quality', 'upload.apk_max_mb', 'upload.video_max_duration',
+        'feature.comments_enabled', 'feature.video_enabled', 'feature.download_requires_login',
+        'content.comment_max_length', 'content.chat_max_length', 'content.nickname_max', 'content.bio_max',
+        'content.group_name_max', 'content.group_desc_max', 'content.group_notice_max', 'content.notice_max', 'content.tag_max',
         'mail.enabled', 'mail.host', 'mail.port', 'mail.secure', 'mail.username', 'mail.password',
         'mail.from_address', 'mail.from_name',
     ];

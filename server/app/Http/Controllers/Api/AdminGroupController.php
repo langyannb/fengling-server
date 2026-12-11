@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 
 class AdminGroupController extends Controller
@@ -53,10 +54,10 @@ class AdminGroupController extends Controller
         }
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:50', 'unique:social_groups,name,'.$id],
+            'name' => ['required', 'string', 'max:'.max(1, (int) Settings::get('content.group_name_max', 20)), 'unique:social_groups,name,'.$id],
             'icon' => ['nullable', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:255'],
-            'notice' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:'.max(1, (int) Settings::get('content.group_desc_max', 100))],
+            'notice' => ['nullable', 'string', 'max:'.max(1, (int) Settings::get('content.group_notice_max', 500))],
             'sort_order' => ['nullable', 'integer'],
             'is_active' => ['required', 'boolean'],
             'all_muted' => ['required', 'boolean'],
