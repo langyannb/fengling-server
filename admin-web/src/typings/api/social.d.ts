@@ -146,10 +146,39 @@ declare namespace Api {
       name: string;
       card_type: string;
       description: string;
+      sort_order: number;
       weight: number;
       is_active: boolean;
       code_total: number;
       code_used: number;
+      left: number;
+      draw_count: number;
+    }
+
+    interface PrizePayload {
+      name: string;
+      card_type: string;
+      description: string;
+      sort_order: number;
+      weight: number;
+      is_active: boolean;
+    }
+
+    interface LotteryUser {
+      id: number;
+      username: string;
+      nickname: string;
+      lottery_quota: number;
+      drawn: number;
+      left: number;
+      created_at: string;
+    }
+
+    interface LotteryUserList {
+      items: LotteryUser[];
+      total: number;
+      page: number;
+      pageSize: number;
     }
 
     interface Code {

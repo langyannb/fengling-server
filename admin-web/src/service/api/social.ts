@@ -58,6 +58,18 @@ export function fetchGetPrizes() {
   return request<Api.Social.Prize[]>({ url: '/admin/lottery/prizes', method: 'get' });
 }
 
+export function fetchSaveLotteryPrize(id: number | null, data: Api.Social.PrizePayload) {
+  return request<Api.Social.Prize>({
+    url: id ? `/admin/lottery/prizes/${id}` : '/admin/lottery/prizes',
+    method: id ? 'put' : 'post',
+    data
+  });
+}
+
+export function fetchDeleteLotteryPrize(id: number) {
+  return request<{ deleted_codes: number }>({ url: `/admin/lottery/prizes/${id}`, method: 'delete' });
+}
+
 export function fetchGetLotteryCodes(params: {
   page: number;
   pageSize: number;
@@ -69,7 +81,7 @@ export function fetchGetLotteryCodes(params: {
 }
 
 export function fetchImportLotteryCodes(prizeId: number, codes: string) {
-  return request<{ inserted: number; duplicated: number; total: number }>({
+  return request<{ inserted: number; duplicated: number; invalid: number; total: number; left: number }>({
     url: '/admin/lottery/codes/import',
     method: 'post',
     data: { prize_id: prizeId, codes }
@@ -80,6 +92,32 @@ export function fetchDeleteLotteryCode(id: number) {
   return request<boolean>({ url: `/admin/lottery/codes/${id}`, method: 'delete' });
 }
 
-export function fetchGetLotteryDraws(params: { page: number; pageSize: number; prize_id?: number | null }) {
+export function fetchGetLotteryDraws(params: {
+  page: number;
+  pageSize: number;
+  prize_id?: number | null;
+  keyword?: string;
+}) {
   return request<Api.Social.DrawList>({ url: '/admin/lottery/draws', method: 'get', params });
+}
+
+/** 用户抽奖次数 */
+export function fetchGetLotteryUsers(params: { page: number; pageSize: number; keyword?: string }) {
+  return request<Api.Social.LotteryUserList>({ url: '/admin/lottery/users', method: 'get', params });
+}
+
+export function fetchSetLotteryUserQuota(id: number, quota: number) {
+  return request<Api.Social.LotteryUser>({ url: `/admin/lottery/users/${id}/quota`, method: 'put', data: { quota } });
+}
+
+export function fetchResetLotteryUserQuota(id: number) {
+  return request<Api.Social.LotteryUser>({ url: `/admin/lottery/users/${id}/reset-quota`, method: 'post' });
+}
+
+export function fetchSetAllLotteryQuota(quota: number) {
+  return request<{ updated: number }>({ url: '/admin/lottery/quota/all', method: 'post', data: { quota } });
+}
+
+export function fetchResetAllLotteryQuota() {
+  return request<{ updated: number }>({ url: '/admin/lottery/quota/reset-all', method: 'post', data: { daily: true } });
 }

@@ -83,10 +83,21 @@ Route::prefix('admin')->group(function () {
         Route::get('lottery/config', [AdminLotteryController::class, 'config']);
         Route::put('lottery/config', [AdminLotteryController::class, 'updateConfig']);
         Route::get('lottery/prizes', [AdminLotteryController::class, 'prizes']);
+        Route::post('lottery/prizes', [AdminLotteryController::class, 'storePrize']);
+        Route::put('lottery/prizes/{id}', [AdminLotteryController::class, 'updatePrize'])->whereNumber('id');
+        Route::delete('lottery/prizes/{id}', [AdminLotteryController::class, 'deletePrize'])->whereNumber('id');
         Route::get('lottery/codes', [AdminLotteryController::class, 'codes']);
         Route::post('lottery/codes/import', [AdminLotteryController::class, 'importCodes']);
+        Route::post('lottery/codes/clear', [AdminLotteryController::class, 'clearCodes']);
         Route::delete('lottery/codes/{id}', [AdminLotteryController::class, 'deleteCode'])->whereNumber('id');
         Route::get('lottery/draws', [AdminLotteryController::class, 'draws']);
+        Route::get('lottery/users', [AdminLotteryController::class, 'users']);
+        Route::put('lottery/users/{id}/quota', [AdminLotteryController::class, 'setQuota'])->whereNumber('id');
+        Route::post('lottery/users/{id}/reset-quota', [AdminLotteryController::class, 'resetQuota'])->whereNumber('id');
+        Route::post('lottery/quota/all', [AdminLotteryController::class, 'setAllQuota']);
+        Route::post('lottery/quota/reset-all', [AdminLotteryController::class, 'resetAllQuota']);
+        Route::get('lottery/stats', [AdminLotteryController::class, 'activityStats']);
+        Route::post('lottery/activity/reset', [AdminLotteryController::class, 'resetActivity']);
 
         Route::get('settings', [AdminSettingsController::class, 'index']);
         Route::put('settings', [AdminSettingsController::class, 'update']);
