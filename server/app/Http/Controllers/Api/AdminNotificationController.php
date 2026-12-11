@@ -53,6 +53,7 @@ class AdminNotificationController extends Controller
             'title' => ['required', 'string', 'max:100'],
             'content' => ['required', 'string'],
             'type' => ['nullable', 'string', 'max:20'],
+            'link' => ['nullable', 'string', 'max:500'],
             'target' => ['required', 'string', 'in:user,all'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
@@ -75,7 +76,7 @@ class AdminNotificationController extends Controller
                 'title' => $data['title'],
                 'content' => $data['content'],
                 'type' => $type,
-                'link' => '',
+                'link' => (string) ($data['link'] ?? ''),
                 'is_read' => 0,
                 'created_at' => $now,
             ])->all();

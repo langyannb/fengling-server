@@ -87,6 +87,7 @@ const columns: DataTableColumns<Api.Social.Notification> = [
     render: row => typeLabels.value.get(row.type) || row.type
   },
   { key: 'target', title: '目标', width: 130, render: row => targetName(row) },
+  { key: 'link', title: '跳转', minWidth: 150, ellipsis: { tooltip: true }, render: row => row.link || '-' },
   {
     key: 'is_read',
     title: '状态',
@@ -143,6 +144,7 @@ onActivated(getData);
             {{ typeLabels.get(row.type) || row.type }} · {{ targetName(row) }} · {{ row.created_at.slice(0, 16) }}
           </div>
           <div class="mt-4px line-clamp-2 text-12px">{{ row.content }}</div>
+          <div v-if="row.link" class="mt-4px truncate text-12px op-60">跳转：{{ row.link }}</div>
           <div class="mt-8px flex justify-end">
             <NButton size="tiny" type="error" ghost @click="handleDelete(row)">删除</NButton>
           </div>

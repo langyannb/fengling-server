@@ -44,6 +44,15 @@ export function fetchDeleteNotification(id: number) {
   return request<boolean>({ url: `/admin/notifications/${id}`, method: 'delete' });
 }
 
+/** 抽奖活动配置 */
+export function fetchGetLotteryConfig() {
+  return request<Api.Social.LotteryConfig>({ url: '/admin/lottery/config', method: 'get' });
+}
+
+export function fetchUpdateLotteryConfig(data: Api.Social.LotteryConfig) {
+  return request<Api.Social.LotteryConfig>({ url: '/admin/lottery/config', method: 'put', data });
+}
+
 /** 抽奖 */
 export function fetchGetPrizes() {
   return request<Api.Social.Prize[]>({ url: '/admin/lottery/prizes', method: 'get' });

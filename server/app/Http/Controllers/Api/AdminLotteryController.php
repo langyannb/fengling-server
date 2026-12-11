@@ -5,11 +5,38 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 
 class AdminLotteryController extends Controller
 {
     use ApiResponse;
+
+    public function config()
+    {
+        return $this->ok($this->formatConfig(Setting::getJson('lottery_config')));
+    }
+
+    public function updateConfig(Request $request)
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'title' => ['required', 'string', 'max:50'],
+            'content' => ['nullable', 'string', 'max:2000'],
+            'per_user_limit' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'daily_limit' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'week_limit' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'cooldown_seconds' => ['nullable', 'integer', 'min:0', 'max:86400'],
+            'success_text' => ['nullable', 'string', 'max:200'],
+            'empty_text' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        // 客户端只读这些字段，其余抽奖配置保留原值
+        $merged = array_merge(Setting::getJson('lottery_config'), $data);
+        Setting::putJson('lottery_config', $merged);
+
+        return $this->ok($this->formatConfig($merged));
+    }
 
     public function prizes()
     {
@@ -31,6 +58,21 @@ class AdminLotteryController extends Controller
             'code_total' => (int) ($counts[$prize->id]->total ?? 0),
             'code_used' => (int) ($counts[$prize->id]->used ?? 0),
         ]));
+    }
+
+    private function formatConfig(array $data): array
+    {
+        return [
+            'enabled' => (bool) ($data['enabled'] ?? false),
+            'title' => (string) ($data['title'] ?? ''),
+            'content' => (string) ($data['content'] ?? ''),
+            'per_user_limit' => (int) ($data['per_user_limit'] ?? 0),
+            'daily_limit' => (int) ($data['daily_limit'] ?? 0),
+            'week_limit' => (int) ($data['week_limit'] ?? 0),
+            'cooldown_seconds' => (int) ($data['cooldown_seconds'] ?? 0),
+            'success_text' => (string) ($data['success_text'] ?? ''),
+            'empty_text' => (string) ($data['empty_text'] ?? ''),
+        ];
     }
 
     public function codes(Request $request)

@@ -79,6 +79,8 @@ Route::prefix('admin')->group(function () {
         Route::post('notifications', [AdminNotificationController::class, 'store']);
         Route::delete('notifications/{id}', [AdminNotificationController::class, 'destroy'])->whereNumber('id');
 
+        Route::get('lottery/config', [AdminLotteryController::class, 'config']);
+        Route::put('lottery/config', [AdminLotteryController::class, 'updateConfig']);
         Route::get('lottery/prizes', [AdminLotteryController::class, 'prizes']);
         Route::get('lottery/codes', [AdminLotteryController::class, 'codes']);
         Route::post('lottery/codes/import', [AdminLotteryController::class, 'importCodes']);
@@ -98,6 +100,8 @@ Route::prefix('admin')->group(function () {
         Route::post('uc/import', [AdminUcController::class, 'import']);
         Route::post('uc/logout', [AdminUcController::class, 'logout']);
 
+        Route::get('video-config', [AdminVideoMessageController::class, 'config']);
+        Route::put('video-config', [AdminVideoMessageController::class, 'updateConfig']);
         Route::get('video-messages', [AdminVideoMessageController::class, 'index']);
         Route::delete('video-messages/{source}/{id}', [AdminVideoMessageController::class, 'destroy']);
 

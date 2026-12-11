@@ -124,8 +124,21 @@ declare namespace Api {
       title: string;
       content: string;
       type: string;
+      link: string;
       target: 'user' | 'all';
       user_id: number | null;
+    }
+
+    interface LotteryConfig {
+      enabled: boolean;
+      title: string;
+      content: string;
+      per_user_limit: number;
+      daily_limit: number;
+      week_limit: number;
+      cooldown_seconds: number;
+      success_text: string;
+      empty_text: string;
     }
 
     interface Prize {

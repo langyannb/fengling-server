@@ -74,9 +74,6 @@ async function handleSave() {
         <NFormItem label="昵称">
           <NInput v-model:value="form.name" placeholder="昵称" maxlength="50" />
         </NFormItem>
-        <NFormItem label="简介">
-          <NInput v-model:value="form.bio" type="textarea" :rows="3" maxlength="255" placeholder="贡献说明" />
-        </NFormItem>
         <NFormItem label="排序">
           <NInputNumber v-model:value="form.sort_order" class="w-full" />
         </NFormItem>

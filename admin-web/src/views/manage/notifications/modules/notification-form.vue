@@ -16,6 +16,7 @@ const form = ref<Api.Social.NotificationPayload>({
   title: '',
   content: '',
   type: 'system',
+  link: '',
   target: 'user',
   user_id: null
 });
@@ -34,7 +35,7 @@ const userOptions = computed(() => users.value);
 watch(show, async value => {
   if (!value) return;
 
-  form.value = { title: '', content: '', type: 'system', target: 'user', user_id: null };
+  form.value = { title: '', content: '', type: 'system', link: '', target: 'user', user_id: null };
 
   if (!users.value.length) {
     const { data } = await fetchGetUsers({ page: 1, pageSize: 100 });
@@ -97,6 +98,14 @@ async function submit() {
 
       <NFormItem label="内容" required>
         <NInput v-model:value="form.content" type="textarea" :rows="5" placeholder="通知内容" />
+      </NFormItem>
+
+      <NFormItem label="跳转链接">
+        <NInput
+          v-model:value="form.link"
+          placeholder="可留空；支持 msg:<群ID>:<消息ID>、pm:<会话ID>:<消息ID>、notice:<群ID> 或 https://"
+          maxlength="500"
+        />
       </NFormItem>
 
       <NGrid :cols="isMobile ? 1 : 2" :x-gap="16">

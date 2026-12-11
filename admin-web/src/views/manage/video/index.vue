@@ -2,7 +2,7 @@
 import { onActivated, onMounted, ref } from 'vue';
 import { NButton, NDataTable, NInput, NPagination, NSelect, NSpace, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
-import { fetchDeleteVideoMessage, fetchGetVideoMessages } from '@/service/api';
+import { fetchDeleteVideoMessage, fetchGetVideoConfig, fetchGetVideoMessages, fetchUpdateVideoConfig } from '@/service/api';
 
 defineOptions({ name: 'ManageVideoMessages' });
 
@@ -12,6 +12,33 @@ const total = ref(0);
 const page = ref(1);
 const pageSize = ref(10);
 const source = ref<'' | 'group' | 'pm'>('');
+
+const configLoading = ref(false);
+const configSaving = ref(false);
+const config = ref<Api.Misc.VideoConfig>({ enabled: false, max_mb: 100 });
+
+async function loadConfig() {
+  configLoading.value = true;
+  const { data, error } = await fetchGetVideoConfig();
+
+  if (!error && data) config.value = data;
+  else window.$message?.error('视频配置加载失败');
+
+  configLoading.value = false;
+}
+
+async function saveConfig() {
+  configSaving.value = true;
+  const { error } = await fetchUpdateVideoConfig({ ...config.value });
+  configSaving.value = false;
+
+  if (error) {
+    window.$message?.error('保存失败');
+    return;
+  }
+
+  window.$message?.success('保存成功');
+}
 
 const sourceOptions = [
   { label: '全部来源', value: '' },
@@ -111,12 +138,32 @@ const columns: DataTableColumns<Api.Misc.VideoMessage> = [
   }
 ];
 
-onMounted(getData);
+onMounted(() => {
+  loadConfig();
+  getData();
+});
 onActivated(getData);
 </script>
 
 <template>
   <div class="p-16px">
+    <NCard title="视频配置" :bordered="false" size="small" class="mb-16px">
+      <NSpin :show="configLoading">
+        <NSpace align="center" :size="24">
+          <NSpace align="center">
+            <span>启用视频</span>
+            <NSwitch v-model:value="config.enabled" />
+          </NSpace>
+          <NSpace align="center">
+            <span>最大体积</span>
+            <NInputNumber v-model:value="config.max_mb" :min="1" :max="2048" style="width: 140px" />
+            <span class="op-60">MB</span>
+          </NSpace>
+          <NButton type="primary" :loading="configSaving" @click="saveConfig">保存配置</NButton>
+        </NSpace>
+      </NSpin>
+    </NCard>
+
     <NCard title="视频消息" :bordered="false" size="small">
       <NSpace class="mb-16px" align="center">
         <NSelect v-model:value="source" :options="sourceOptions" style="width: 140px" @update:value="handleSearch" />

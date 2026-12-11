@@ -35,6 +35,7 @@ declare namespace Api {
       email: string | null;
       avatar: string;
       bio: string;
+      tags: string;
       role: Role;
       is_active: boolean;
       created_at: string;
@@ -43,6 +44,8 @@ declare namespace Api {
 
     interface Payload {
       nickname: string;
+      bio: string;
+      tags: string;
       role: Role;
       is_active: boolean;
     }

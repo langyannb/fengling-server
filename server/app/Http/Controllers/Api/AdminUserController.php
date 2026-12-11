@@ -65,9 +65,15 @@ class AdminUserController extends Controller
         // 只允许这三个字段，密码与 token 不接受外部修改
         $data = $request->validate([
             'nickname' => ['nullable', 'string', 'max:50'],
+            'bio' => ['nullable', 'string', 'max:255'],
+            'tags' => ['nullable', 'string', 'max:255'],
             'role' => ['required', 'string', 'in:user,admin'],
             'is_active' => ['required', 'boolean'],
         ]);
+
+        // 空字符串会经中间件转为 null，写回列默认 '' 避免 NOT NULL 报错
+        $data['bio'] = (string) ($data['bio'] ?? '');
+        $data['tags'] = (string) ($data['tags'] ?? '');
 
         if ($user->role === 'admin' && $data['role'] !== 'admin' && User::where('role', 'admin')->count() <= 1) {
             return $this->fail('不能取消最后一个管理员的权限');
@@ -110,6 +116,7 @@ class AdminUserController extends Controller
             'email' => $user->email,
             'avatar' => $user->avatar,
             'bio' => $user->bio,
+            'tags' => $user->tags,
             'role' => $user->role,
             'is_active' => (bool) $user->is_active,
             'created_at' => (string) $user->created_at,

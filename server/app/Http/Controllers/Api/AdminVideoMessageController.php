@@ -5,11 +5,36 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 
 class AdminVideoMessageController extends Controller
 {
     use ApiResponse;
+
+    public function config()
+    {
+        $data = Setting::getJson('video_config');
+
+        return $this->ok([
+            'enabled' => (bool) ($data['enabled'] ?? false),
+            'max_mb' => (int) ($data['max_mb'] ?? 0),
+        ]);
+    }
+
+    public function updateConfig(Request $request)
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'max_mb' => ['required', 'integer', 'min:1', 'max:2048'],
+        ]);
+
+        // 其余视频配置（总量/保留天数）后台不展示，保留原值
+        $merged = array_merge(Setting::getJson('video_config'), $data);
+        Setting::putJson('video_config', $merged);
+
+        return $this->ok($data);
+    }
 
     public function index(Request $request)
     {

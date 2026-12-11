@@ -16,17 +16,62 @@ import {
 import type { DataTableColumns } from 'naive-ui';
 import {
   fetchDeleteLotteryCode,
+  fetchGetLotteryConfig,
   fetchGetLotteryCodes,
   fetchGetLotteryDraws,
   fetchGetPrizes,
-  fetchImportLotteryCodes
+  fetchImportLotteryCodes,
+  fetchUpdateLotteryConfig
 } from '@/service/api';
 
 defineOptions({ name: 'ManageLottery' });
 
 const isMobile = useMediaQuery('(max-width: 767px)');
 
-const tab = ref('prizes');
+const tab = ref('config');
+
+const configLoading = ref(false);
+const configSaving = ref(false);
+const config = ref<Api.Social.LotteryConfig>({
+  enabled: false,
+  title: '',
+  content: '',
+  per_user_limit: 0,
+  daily_limit: 0,
+  week_limit: 0,
+  cooldown_seconds: 0,
+  success_text: '',
+  empty_text: ''
+});
+
+async function loadConfig() {
+  configLoading.value = true;
+  const { data, error } = await fetchGetLotteryConfig();
+
+  if (!error && data) config.value = data;
+  else window.$message?.error('活动配置加载失败');
+
+  configLoading.value = false;
+}
+
+async function saveConfig() {
+  if (!config.value.title.trim()) {
+    window.$message?.error('标题不能为空');
+    return;
+  }
+
+  configSaving.value = true;
+  const { data, error } = await fetchUpdateLotteryConfig({ ...config.value });
+  configSaving.value = false;
+
+  if (error) {
+    window.$message?.error('保存失败');
+    return;
+  }
+
+  if (data) config.value = data;
+  window.$message?.success('保存成功');
+}
 const prizes = ref<Api.Social.Prize[]>([]);
 
 const codeLoading = ref(false);
@@ -228,6 +273,7 @@ const drawColumns: DataTableColumns<Api.Social.Draw> = [
 ];
 
 onMounted(() => {
+  loadConfig();
   loadPrizes();
   loadCodes();
   loadDraws();
@@ -238,6 +284,63 @@ onMounted(() => {
   <div class="p-16px">
     <NCard title="抽奖管理" :bordered="false" size="small">
       <NTabs v-model:value="tab" type="line">
+        <NTabPane name="config" tab="活动配置">
+          <NSpin :show="configLoading">
+            <NForm label-placement="top" class="max-w-760px">
+              <NSpace align="center" class="mb-12px">
+                <span>启用抽奖</span>
+                <NSwitch v-model:value="config.enabled" />
+              </NSpace>
+
+              <NFormItem label="标题" required>
+                <NInput v-model:value="config.title" maxlength="50" placeholder="活动标题" />
+              </NFormItem>
+
+              <NFormItem label="说明">
+                <NInput v-model:value="config.content" type="textarea" :rows="4" maxlength="2000" placeholder="活动说明" />
+              </NFormItem>
+
+              <NGrid :cols="isMobile ? 1 : 2" :x-gap="16">
+                <NGridItem>
+                  <NFormItem label="每人上限">
+                    <NInputNumber v-model:value="config.per_user_limit" :min="0" :max="9999" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="每日次数">
+                    <NInputNumber v-model:value="config.daily_limit" :min="0" :max="999" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="每周次数">
+                    <NInputNumber v-model:value="config.week_limit" :min="0" :max="999" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="冷却（秒）">
+                    <NInputNumber v-model:value="config.cooldown_seconds" :min="0" :max="86400" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="成功文案">
+                    <NInput v-model:value="config.success_text" maxlength="200" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="抽空文案">
+                    <NInput v-model:value="config.empty_text" maxlength="200" />
+                  </NFormItem>
+                </NGridItem>
+              </NGrid>
+
+              <NSpace>
+                <NButton type="primary" :loading="configSaving" @click="saveConfig">保存配置</NButton>
+                <NButton :disabled="configLoading" @click="loadConfig">刷新</NButton>
+              </NSpace>
+            </NForm>
+          </NSpin>
+        </NTabPane>
+
         <NTabPane name="prizes" tab="奖品">
           <div class="flex flex-col gap-8px md:hidden">
             <div v-for="row in prizes" :key="row.id" class="rounded-8px bg-#f7f8fa p-12px dark:bg-#1f1f23">

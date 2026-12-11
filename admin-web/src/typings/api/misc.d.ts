@@ -117,6 +117,11 @@ declare namespace Api {
       pageSize: number;
     }
 
+    interface VideoConfig {
+      enabled: boolean;
+      max_mb: number;
+    }
+
     interface VideoMessage {
       id: number;
       source: 'group' | 'pm';

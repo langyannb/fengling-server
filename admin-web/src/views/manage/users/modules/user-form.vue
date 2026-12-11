@@ -21,7 +21,7 @@ const props = defineProps<{ record: Api.User.Item | null }>();
 
 const emit = defineEmits<{ saved: [] }>();
 
-const form = ref<Api.User.Payload>({ nickname: '', role: 'user', is_active: true });
+const form = ref<Api.User.Payload>({ nickname: '', bio: '', tags: '', role: 'user', is_active: true });
 const saving = ref(false);
 
 const roleOptions: { label: string; value: Api.User.Role }[] = [
@@ -32,11 +32,13 @@ const roleOptions: { label: string; value: Api.User.Role }[] = [
 watch(show, value => {
   if (!value) return;
 
-  form.value = { nickname: '', role: 'user', is_active: true };
+  form.value = { nickname: '', bio: '', tags: '', role: 'user', is_active: true };
 
   if (props.record) {
     form.value = {
       nickname: props.record.nickname,
+      bio: props.record.bio,
+      tags: props.record.tags,
       role: props.record.role,
       is_active: props.record.is_active
     };
@@ -73,6 +75,12 @@ async function handleSave() {
         </NFormItem>
         <NFormItem label="昵称">
           <NInput v-model:value="form.nickname" placeholder="昵称" maxlength="50" />
+        </NFormItem>
+        <NFormItem label="简介">
+          <NInput v-model:value="form.bio" type="textarea" :rows="2" maxlength="255" placeholder="用户简介" />
+        </NFormItem>
+        <NFormItem label="标签">
+          <NInput v-model:value="form.tags" maxlength="255" placeholder="逗号分隔，如：官方,已核实" />
         </NFormItem>
         <NFormItem label="角色">
           <NSelect v-model:value="form.role" :options="roleOptions" />

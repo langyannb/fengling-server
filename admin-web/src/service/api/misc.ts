@@ -58,6 +58,14 @@ export function fetchUcLogout() {
   return request<boolean>({ url: '/admin/uc/logout', method: 'post' });
 }
 
+export function fetchGetVideoConfig() {
+  return request<Api.Misc.VideoConfig>({ url: '/admin/video-config', method: 'get' });
+}
+
+export function fetchUpdateVideoConfig(data: Api.Misc.VideoConfig) {
+  return request<Api.Misc.VideoConfig>({ url: '/admin/video-config', method: 'put', data });
+}
+
 export function fetchGetVideoMessages(params: {
   page: number;
   pageSize: number;
