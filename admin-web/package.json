@@ -76,6 +76,7 @@
     "pinyin-pro": "3.29.5",
     "print-js": "1.6.0",
     "pro-naive-ui": "3.2.3",
+    "qrcode": "^1.5.4",
     "swiper": "14.5.0",
     "tailwind-merge": "3.7.3",
     "typeit": "8.8.7",

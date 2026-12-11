@@ -36,10 +36,66 @@ declare namespace Api {
     }
 
     interface UcStatus {
-      configured: boolean;
+      logged_in: boolean;
+      nickname: string;
+      account: string;
+      login_time: number;
+      login_time_text: string;
       cookie_len: number;
-      updated_at: string;
-      note: string;
+    }
+
+    interface UcQr {
+      token: string;
+      qr_url: string;
+      expires_in: number;
+    }
+
+    interface UcQrPoll {
+      state: 'waiting' | 'scanned' | 'ok';
+      nickname?: string;
+      msg?: string;
+      uc_status?: number;
+    }
+
+    interface UcFile {
+      name: string;
+      size: number;
+      size_mb: number;
+      isdir: boolean;
+      fid: string;
+      fid_token: string;
+      ext: string;
+      updated: string;
+      parent?: string;
+    }
+
+    interface UcSuggest {
+      file: string;
+      name: string;
+      version: string;
+      size_mb: number;
+      kind: string;
+      has_apk: boolean;
+      images: string[];
+      packages: string[];
+    }
+
+    interface UcResolve {
+      share_key: string;
+      stoken: string;
+      files: UcFile[];
+      suggest: UcSuggest;
+    }
+
+    interface UcImportPayload {
+      url: string;
+      pwd: string;
+      name: string;
+      category_id: number | null;
+      version: string;
+      package_name: string;
+      description: string;
+      icon: string;
     }
 
     interface VideoMessage {

@@ -25,6 +25,26 @@ export function fetchGetUcStatus() {
   return request<Api.Misc.UcStatus>({ url: '/admin/uc/status', method: 'get' });
 }
 
+export function fetchUcQr() {
+  return request<Api.Misc.UcQr>({ url: '/admin/uc/qr', method: 'post' });
+}
+
+export function fetchUcQrPoll(token: string) {
+  return request<Api.Misc.UcQrPoll>({ url: '/admin/uc/qr/poll', method: 'post', data: { token } });
+}
+
+export function fetchUcResolve(url: string, pwd: string) {
+  return request<Api.Misc.UcResolve>({ url: '/admin/uc/resolve', method: 'post', data: { url, pwd } });
+}
+
+export function fetchUcImport(data: Api.Misc.UcImportPayload) {
+  return request<{ app_id: number; files: number }>({ url: '/admin/uc/import', method: 'post', data });
+}
+
+export function fetchUcLogout() {
+  return request<boolean>({ url: '/admin/uc/logout', method: 'post' });
+}
+
 export function fetchGetVideoMessages(params: {
   page: number;
   pageSize: number;

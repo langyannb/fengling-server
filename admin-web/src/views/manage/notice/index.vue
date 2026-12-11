@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { useMediaQuery } from '@vueuse/core';
+import { onMounted, ref } from 'vue';
 import { fetchGetNotice, fetchUpdateNotice } from '@/service/api';
 
 defineOptions({ name: 'ManageNotice' });
@@ -10,9 +9,6 @@ const saving = ref(false);
 const loadError = ref(false);
 
 const form = ref<Api.Content.Notice>({ content: '', mode: 'every', enabled: true });
-
-const isMobile = useMediaQuery('(max-width: 767px)');
-const gridCols = computed(() => (isMobile.value ? 1 : 2));
 
 async function load() {
   loading.value = true;
@@ -61,33 +57,19 @@ onMounted(load);
           <NButton text type="primary" class="ml-8px" @click="load">重试</NButton>
         </NAlert>
 
-        <NForm label-placement="top" class="max-w-860px">
-          <NGrid :cols="gridCols" :x-gap="16">
-            <NGridItem>
-              <NFormItem label="展示频率">
-                <NInput v-model:value="form.mode" placeholder="every / once" maxlength="20" />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="启用">
-                <NSwitch v-model:value="form.enabled" />
-              </NFormItem>
-            </NGridItem>
-          </NGrid>
+        <NAlert type="info" :bordered="false" class="mb-16px">
+          客户端会在「关于」页底部显示这段文字，纯文本即可，不需要 HTML。
+        </NAlert>
 
+        <NForm label-placement="top" class="max-w-720px">
           <NFormItem label="公告内容">
             <NInput
               v-model:value="form.content"
               type="textarea"
-              :rows="14"
-              placeholder="支持 HTML，例如 <div>...</div>"
-              class="font-mono"
+              :rows="10"
+              placeholder="公告内容"
             />
           </NFormItem>
-
-          <NAlert type="info" :bordered="false" class="mb-16px">
-            内容按 HTML 原样下发到客户端，请只粘贴可信来源的代码。
-          </NAlert>
 
           <NSpace>
             <NButton type="primary" :loading="saving" @click="handleSave">保存</NButton>

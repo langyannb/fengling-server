@@ -70,21 +70,16 @@ onMounted(load);
           <NButton text type="primary" class="ml-8px" @click="load">重试</NButton>
         </NAlert>
 
-        <NForm label-placement="top" class="max-w-860px">
+        <NAlert type="info" :bordered="false" class="mb-16px">
+          只配置客户端实际读取的字段。源码 / 反馈链接由客户端写死，不在这里配置。
+        </NAlert>
+
+        <NForm label-placement="top" class="max-w-720px">
+          <div class="mb-16px font-medium">社区</div>
           <NGrid :cols="gridCols" :x-gap="16">
-            <NGridItem>
-              <NFormItem label="应用名">
-                <NInput v-model:value="form.app_name" placeholder="风铃分享库" maxlength="100" />
-              </NFormItem>
-            </NGridItem>
             <NGridItem>
               <NFormItem label="QQ 群号">
                 <NInput v-model:value="form.qq_group" placeholder="群号" maxlength="30" />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="QQ 加群链接">
-                <NInput v-model:value="form.qq_url" placeholder="https://" />
               </NFormItem>
             </NGridItem>
             <NGridItem>
@@ -93,42 +88,27 @@ onMounted(load);
               </NFormItem>
             </NGridItem>
             <NGridItem>
-              <NFormItem label="官网">
-                <NInput v-model:value="form.website" placeholder="https://" />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="GitHub">
-                <NInput v-model:value="form.github" placeholder="https://github.com/..." />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="反馈地址">
-                <NInput v-model:value="form.feedback" placeholder="https://" />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="赞赏/支持">
+              <NFormItem label="捐赠 / 赞赏链接">
                 <NInput v-model:value="form.donate" placeholder="https://" />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="Banner 标题">
-                <NInput v-model:value="form.banner_text" maxlength="100" />
-              </NFormItem>
-            </NGridItem>
-            <NGridItem>
-              <NFormItem label="Banner 副标题">
-                <NInput v-model:value="form.banner_sub" maxlength="100" />
               </NFormItem>
             </NGridItem>
           </NGrid>
 
-          <NFormItem label="简介">
-            <NInput v-model:value="form.intro" type="textarea" :rows="4" placeholder="应用简介" />
-          </NFormItem>
+          <div class="mb-16px mt-8px font-medium">关于页头部</div>
+          <NGrid :cols="gridCols" :x-gap="16">
+            <NGridItem>
+              <NFormItem label="标题">
+                <NInput v-model:value="form.banner_text" placeholder="标题" maxlength="100" />
+              </NFormItem>
+            </NGridItem>
+            <NGridItem>
+              <NFormItem label="副标题">
+                <NInput v-model:value="form.banner_sub" placeholder="副标题" maxlength="100" />
+              </NFormItem>
+            </NGridItem>
+          </NGrid>
 
-          <NSpace>
+          <NSpace class="mt-8px">
             <NButton type="primary" :loading="saving" @click="handleSave">保存</NButton>
             <NButton :disabled="loading" @click="load">刷新</NButton>
           </NSpace>

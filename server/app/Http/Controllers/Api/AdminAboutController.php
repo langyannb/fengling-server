@@ -13,6 +13,10 @@ class AdminAboutController extends Controller
 
     private const KEY = 'about_config';
 
+    /** 客户端实际读取的字段 */
+    private const EDITABLE = ['qq_group', 'qq_channel', 'donate', 'banner_text', 'banner_sub'];
+
+    /** 返回给旧客户端的完整字段（历史字段保留，后台不再编辑） */
     private const FIELDS = [
         'app_name', 'intro', 'qq_group', 'qq_key', 'qq_url', 'qq_channel',
         'website', 'github', 'feedback', 'donate', 'banner_text', 'banner_sub',
@@ -27,7 +31,7 @@ class AdminAboutController extends Controller
     {
         $rules = [];
 
-        foreach (self::FIELDS as $field) {
+        foreach (self::EDITABLE as $field) {
             $rules[$field] = ['nullable', 'string', 'max:500'];
         }
 
@@ -37,7 +41,7 @@ class AdminAboutController extends Controller
         $input = $request->all();
         $data = [];
 
-        foreach (self::FIELDS as $field) {
+        foreach (self::EDITABLE as $field) {
             if (array_key_exists($field, $input)) {
                 $data[$field] = (string) ($input[$field] ?? '');
             }

@@ -20,16 +20,22 @@ class AdminNoticeController extends Controller
 
     public function update(Request $request)
     {
+        // Flutter 客户端只在关于页把 content 当纯文本展示，mode/enabled 无引用。
+        // 固定写回这两个字段，避免旧客户端读到空值。
         $data = $request->validate([
             'content' => ['required', 'string'],
-            'mode' => ['nullable', 'string', 'max:20'],
-            'enabled' => ['nullable', 'boolean'],
         ]);
 
         $current = Setting::getJson(self::KEY);
-        Setting::putJson(self::KEY, array_merge($current, $data));
+        $merged = array_merge($current, [
+            'content' => $data['content'],
+            'mode' => 'every',
+            'enabled' => 1,
+        ]);
 
-        return $this->ok($this->format(array_merge($current, $data)));
+        Setting::putJson(self::KEY, $merged);
+
+        return $this->ok($this->format($merged));
     }
 
     private function format(array $data): array

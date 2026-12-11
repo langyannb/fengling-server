@@ -83,6 +83,11 @@ Route::prefix('admin')->group(function () {
         Route::put('harm-reports/{id}', [AdminHarmReportController::class, 'update'])->whereNumber('id');
 
         Route::get('uc/status', [AdminUcController::class, 'status']);
+        Route::post('uc/qr', [AdminUcController::class, 'qr']);
+        Route::post('uc/qr/poll', [AdminUcController::class, 'qrPoll']);
+        Route::post('uc/resolve', [AdminUcController::class, 'resolve']);
+        Route::post('uc/import', [AdminUcController::class, 'import']);
+        Route::post('uc/logout', [AdminUcController::class, 'logout']);
 
         Route::get('video-messages', [AdminVideoMessageController::class, 'index']);
         Route::delete('video-messages/{source}/{id}', [AdminVideoMessageController::class, 'destroy']);

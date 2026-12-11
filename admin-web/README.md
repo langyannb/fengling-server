@@ -41,8 +41,8 @@ src/
 | 分类管理 | `/manage/categories` | 两级父级、图标、排序、启用、删除保护 |
 | 轮播图 | `/manage/banners` | 图片上传、排序、链接、启停 |
 | 版本发布 | `/manage/version` | `settings.latest_version`、APK 上传、强制更新 |
-| 公告设置 | `/manage/notice` | HTML 内容、展示频率、启用 |
-| 关于 / 联系 | `/manage/about` | `about_config` KV 表单 |
+| 公告设置 | `/manage/notice` | 纯文本，客户端在关于页底部展示 |
+| 关于 / 联系 | `/manage/about` | QQ 群/频道/捐赠 + 关于页标题/副标题 |
 | 投稿人 | `/manage/contributors` | QQ 头像、贡献数、增删改 |
 | 用户管理 | `/manage/users` | 搜索、角色/状态筛选、改昵称/角色/启用 |
 | 群组管理 | `/manage/groups` | 成员数、群资料、全体禁言、解散 |
@@ -52,7 +52,7 @@ src/
 | 抽奖管理 | `/manage/lottery` | 奖品、卡密批量导入、中奖记录 |
 | 崩溃日志 | `/manage/crash-reports` | 设备/版本筛选、堆栈详情 |
 | 和谐反馈 | `/manage/harm-reports` | 筛选、状态更新、详情 |
-| UC 网盘 | `/manage/uc` | 只读凭据状态（登录在旧站） |
+| UC 网盘 | `/manage/uc` | 扫码登录、分享解析、导入软件（写 apps + pan_links） |
 | 视频消息 | `/manage/video` | 群/私聊视频、打开、删除 |
 
 ## API 约定
@@ -85,6 +85,7 @@ POST /api/admin/lottery/codes/import     DELETE /api/admin/lottery/codes/{id}
 GET /api/admin/crash-reports[/{id}]
 GET/PUT /api/admin/harm-reports[/{id}]
 GET /api/admin/uc/status
+POST /api/admin/uc/qr | qr/poll | resolve | import | logout
 GET/DELETE /api/admin/video-messages[/{source}/{id}]
 ```
 
