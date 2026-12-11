@@ -21,5 +21,6 @@ export const router = createRouter({
 export async function setupRouter(app: App) {
   app.use(router);
   createRouterGuard(router);
-  await router.isReady();
+  // 首次导航可能因后台标签页/慢网络迟迟不完成，超时后先挂载，避免永久停在 splash
+  await Promise.race([router.isReady(), new Promise(resolve => setTimeout(resolve, 3000))]);
 }

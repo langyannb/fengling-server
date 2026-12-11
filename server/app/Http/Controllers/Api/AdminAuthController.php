@@ -29,7 +29,8 @@ class AdminAuthController extends Controller
             return response()->json(['code' => 1002, 'msg' => '该账号没有后台权限', 'data' => null]);
         }
 
-        $user->token = Str::random(64);
+        // 复用已有 token：后台单账号多端/多标签页不互相踢下线
+        $user->token = $user->token ?: Str::random(64);
         $user->last_login_at = now();
         $user->save();
 
