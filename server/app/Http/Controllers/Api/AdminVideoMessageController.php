@@ -125,6 +125,7 @@ class AdminVideoMessageController extends Controller
                     $rows[] = [
                         'table' => $table,
                         'id' => (int) $row->id,
+                        'video' => (string) $row->video,
                         'size' => (int) $row->video_size,
                         'created_at' => (string) $row->created_at,
                     ];
@@ -154,6 +155,7 @@ class AdminVideoMessageController extends Controller
 
         foreach (array_keys($doomed) as $index) {
             $row = $rows[$index];
+            $this->deleteObject($row['video']);
             DB::table($row['table'])->where('id', $row['id'])->update([
                 'video' => '',
                 'content' => DB::raw("IF(content LIKE '%[视频已清理]%', content, CONCAT(content, '[视频已清理]'))"),
@@ -226,5 +228,68 @@ class AdminVideoMessageController extends Controller
             'keep_days' => max(0, min(3650, (int) $config['keep_days'])),
             'auto_clean' => (int) $config['auto_clean'] ? 1 : 0,
         ];
+    }
+
+    /** 按旧站语义删 S3 对象；未配置 AWS_* 时静默跳过，只清数据库字段 */
+    private function deleteObject(string $url): void
+    {
+        $disk = config('filesystems.disks.s3');
+        $bucket = (string) ($disk['bucket'] ?? '');
+        $endpoint = rtrim((string) ($disk['endpoint'] ?? ''), '/');
+        $key = '';
+
+        if ($bucket && $endpoint) {
+            $base = rtrim((string) ($disk['url'] ?? ''), '/');
+
+            if ($base !== '' && str_starts_with($url, $base.'/')) {
+                $key = substr($url, strlen($base) + 1);
+            } else {
+                $path = ltrim((string) parse_url($url, PHP_URL_PATH), '/');
+                $key = str_starts_with($path, $bucket.'/') ? substr($path, strlen($bucket) + 1) : $path;
+            }
+        }
+
+        if ($bucket === '' || $endpoint === '' || $key === '') {
+            return;
+        }
+
+        $access = (string) ($disk['key'] ?? '');
+        $secret = (string) ($disk['secret'] ?? '');
+        $region = (string) ($disk['region'] ?? '');
+
+        if ($access === '' || $secret === '' || $region === '') {
+            return;
+        }
+
+        $host = (string) parse_url($endpoint, PHP_URL_HOST);
+        $path = '/'.$bucket.'/'.$key;
+        $now = gmdate('Ymd\THis\Z');
+        $date = gmdate('Ymd');
+        $payload = hash('sha256', '');
+        $headers = "host:{$host}\nx-amz-content-sha256:{$payload}\nx-amz-date:{$now}\n";
+        $signed = 'host;x-amz-content-sha256;x-amz-date';
+        $canonical = "DELETE\n{$path}\n\n{$headers}\n{$signed}\n{$payload}";
+        $scope = "{$date}/{$region}/s3/aws4_request";
+        $toSign = "AWS4-HMAC-SHA256\n{$now}\n{$scope}\n".hash('sha256', $canonical);
+        $k = hash_hmac('sha256', $date, 'AWS4'.$secret, true);
+        $k = hash_hmac('sha256', $region, $k, true);
+        $k = hash_hmac('sha256', 's3', $k, true);
+        $k = hash_hmac('sha256', 'aws4_request', $k, true);
+        $signature = hash_hmac('sha256', $toSign, $k);
+
+        $ch = curl_init($endpoint.$path);
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST => 'DELETE',
+            CURLOPT_HTTPHEADER => [
+                'Authorization: AWS4-HMAC-SHA256 Credential='.$access."/{$scope}, SignedHeaders={$signed}, Signature={$signature}",
+                'x-amz-date: '.$now,
+                'x-amz-content-sha256: '.$payload,
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        curl_exec($ch);
+        curl_close($ch);
     }
 }
