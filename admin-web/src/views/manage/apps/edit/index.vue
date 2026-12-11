@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   fetchGetApp,
@@ -12,7 +12,7 @@ defineOptions({ name: 'ManageAppsEdit' });
 
 const route = useRoute();
 const router = useRouter();
-const id = Number(route.params.id);
+const appId = computed(() => Number(route.params.id));
 
 const loading = ref(false);
 const saving = ref(false);
@@ -51,7 +51,12 @@ function parseScreenshots(raw: string | null): string[] {
 }
 
 async function load() {
-  if (!id) return;
+  const id = appId.value;
+
+  if (!id) {
+    window.$message?.error('缺少软件 ID');
+    return;
+  }
 
   loading.value = true;
 
@@ -121,6 +126,8 @@ function removeShot(index: number) {
 }
 
 async function handleSave() {
+  if (loading.value || saving.value) return;
+
   if (!form.name.trim()) {
     window.$message?.error('名称不能为空');
     return;
@@ -128,23 +135,36 @@ async function handleSave() {
 
   saving.value = true;
 
-  const { error } = await fetchUpdateApp(id, {
-    ...form,
-    screenshots: JSON.stringify(form.screenshots)
-  });
+  try {
+    const { error } = await fetchUpdateApp(appId.value, {
+      ...form,
+      screenshots: JSON.stringify(form.screenshots)
+    });
 
-  saving.value = false;
+    if (error) {
+      window.$message?.error('保存失败');
+      return;
+    }
 
-  if (error) {
-    window.$message?.error('保存失败');
-    return;
+    await router.push('/manage/apps');
+    window.$message?.success('保存成功');
+  } finally {
+    saving.value = false;
   }
-
-  window.$message?.success('保存成功');
-  router.push('/manage/apps');
 }
 
-onMounted(load);
+let loadedId = 0;
+
+function loadIfNeeded() {
+  if (appId.value && appId.value !== loadedId) {
+    loadedId = appId.value;
+    load();
+  }
+}
+
+onMounted(loadIfNeeded);
+// keep-alive 复用组件时路由参数会变，重新加载
+onActivated(loadIfNeeded);
 </script>
 
 <template>
@@ -226,7 +246,7 @@ onMounted(load);
           </NFormItem>
 
           <NSpace>
-            <NButton type="primary" :loading="saving" @click="handleSave">保存</NButton>
+            <NButton type="primary" :loading="saving" :disabled="loading" @click="handleSave">保存</NButton>
             <NButton @click="router.push('/manage/apps')">取消</NButton>
           </NSpace>
         </NForm>
