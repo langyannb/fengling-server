@@ -38,6 +38,9 @@ declare module "@elegant-router/types" {
     "manage": "/manage";
     "manage_apps": "/manage/apps";
     "manage_apps_edit": "/manage/apps/edit";
+    "manage_banners": "/manage/banners";
+    "manage_categories": "/manage/categories";
+    "manage_version": "/manage/version";
   };
 
   /**
@@ -111,6 +114,9 @@ declare module "@elegant-router/types" {
     | "login"
     | "manage_apps_edit"
     | "manage_apps"
+    | "manage_banners"
+    | "manage_categories"
+    | "manage_version"
   >;
 
   /**

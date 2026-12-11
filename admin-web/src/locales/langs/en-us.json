@@ -299,7 +299,10 @@
     "plugin_tables": "Tables",
     "plugin_tables_vtable": "VTable",
     "manage_apps": "Apps",
-    "manage_apps_edit": "Edit App"
+    "manage_apps_edit": "Edit App",
+    "manage_categories": "Categories",
+    "manage_banners": "Banners",
+    "manage_version": "Version"
   },
   "page": {
     "login": {

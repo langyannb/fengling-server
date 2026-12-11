@@ -183,7 +183,10 @@ const routeMap: RouteMap = {
   "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?",
   "manage": "/manage",
   "manage_apps": "/manage/apps",
-  "manage_apps_edit": "/manage/apps/edit"
+  "manage_apps_edit": "/manage/apps/edit",
+  "manage_banners": "/manage/banners",
+  "manage_categories": "/manage/categories",
+  "manage_version": "/manage/version"
 };
 
 /**

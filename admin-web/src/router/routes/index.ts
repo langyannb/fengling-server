@@ -24,6 +24,36 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_categories',
+        path: '/manage/categories',
+        component: 'view.manage_categories',
+        meta: {
+          title: 'manage_categories',
+          i18nKey: 'route.manage_categories',
+          icon: 'mdi:shape-outline'
+        }
+      },
+      {
+        name: 'manage_banners',
+        path: '/manage/banners',
+        component: 'view.manage_banners',
+        meta: {
+          title: 'manage_banners',
+          i18nKey: 'route.manage_banners',
+          icon: 'mdi:image-multiple-outline'
+        }
+      },
+      {
+        name: 'manage_version',
+        path: '/manage/version',
+        component: 'view.manage_version',
+        meta: {
+          title: 'manage_version',
+          i18nKey: 'route.manage_version',
+          icon: 'mdi:cellphone-arrow-up'
+        }
+      },
+      {
         name: 'manage_apps_edit',
         path: '/manage/apps/:id/edit',
         component: 'view.manage_apps_edit',

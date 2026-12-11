@@ -20,4 +20,7 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   login: () => import("@/views/_builtin/login/index.vue"),
   manage_apps_edit: () => import("@/views/manage/apps/edit/index.vue"),
   manage_apps: () => import("@/views/manage/apps/index.vue"),
+  manage_banners: () => import("@/views/manage/banners/index.vue"),
+  manage_categories: () => import("@/views/manage/categories/index.vue"),
+  manage_version: () => import("@/views/manage/version/index.vue"),
 };

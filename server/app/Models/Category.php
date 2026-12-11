@@ -15,8 +15,19 @@ class Category extends Model
         'parent_id',
         'name',
         'color',
+        'icon',
         'sort_order',
+        'is_active',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'parent_id' => 'integer',
+            'sort_order' => 'integer',
+            'is_active' => 'boolean',
+        ];
+    }
 
     public function apps(): HasMany
     {

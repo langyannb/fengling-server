@@ -3,9 +3,9 @@ import { computed, onActivated, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   fetchGetApp,
-  fetchGetCategories,
+  fetchGetCategoryOptions,
   fetchUpdateApp,
-  fetchUploadImage
+  fetchUploadFile
 } from '@/service/api';
 
 defineOptions({ name: 'ManageAppsEdit' });
@@ -60,7 +60,7 @@ async function load() {
 
   loading.value = true;
 
-  const [appRes, catRes] = await Promise.all([fetchGetApp(id), fetchGetCategories()]);
+  const [appRes, catRes] = await Promise.all([fetchGetApp(id), fetchGetCategoryOptions()]);
 
   if (!appRes.error && appRes.data) {
     const data = appRes.data;
@@ -92,7 +92,7 @@ async function upload(file: File, kind: 'icon' | 'shots') {
   if (kind === 'icon') uploadingIcon.value = true;
   else uploadingShots.value = true;
 
-  const { data, error } = await fetchUploadImage(file);
+  const { data, error } = await fetchUploadFile(file);
 
   if (!error && data) {
     if (kind === 'icon') form.icon = data.url;

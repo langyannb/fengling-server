@@ -112,9 +112,24 @@ class AdminAppController extends Controller
 
     public function upload(Request $request)
     {
-        $request->validate(['file' => ['required', 'image', 'max:5120']]);
+        $file = $request->file('file');
 
-        $path = $request->file('file')->store('uploads', 'public');
+        if (! $file || ! $file->isValid()) {
+            return response()->json(['code' => 1, 'msg' => '上传文件无效', 'data' => null]);
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension());
+        $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'apk', 'zip'];
+
+        if (! in_array($ext, $allowed, true)) {
+            return response()->json(['code' => 1, 'msg' => '只支持图片或 apk/zip 文件', 'data' => null]);
+        }
+
+        if ($file->getSize() > 150 * 1024 * 1024) {
+            return response()->json(['code' => 1, 'msg' => '文件不能超过 150MB', 'data' => null]);
+        }
+
+        $path = $file->store('uploads', 'public');
 
         return response()->json([
             'code' => 0,

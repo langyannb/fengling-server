@@ -299,7 +299,10 @@
     "plugin_tables": "表格",
     "plugin_tables_vtable": "VTable",
     "manage_apps": "软件管理",
-    "manage_apps_edit": "编辑软件"
+    "manage_apps_edit": "编辑软件",
+    "manage_categories": "分类管理",
+    "manage_banners": "轮播图",
+    "manage_version": "版本发布"
   },
   "page": {
     "login": {

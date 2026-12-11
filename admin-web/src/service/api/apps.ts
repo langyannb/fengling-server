@@ -15,13 +15,13 @@ export function fetchUpdateApp(id: number, data: Api.Apps.UpdatePayload) {
   return request<Api.Apps.Item>({ url: `/admin/apps/${id}`, method: 'put', data });
 }
 
-/** 分类列表 */
-export function fetchGetCategories() {
-  return request<Api.Apps.Category[]>({ url: '/admin/categories' });
+/** 分类下拉（编辑页用） */
+export function fetchGetCategoryOptions() {
+  return request<Api.Apps.Category[]>({ url: '/admin/category-options' });
 }
 
 /** 上传图片 */
-export function fetchUploadImage(file: File) {
+export function fetchUploadFile(file: File) {
   const data = new FormData();
   data.append('file', file);
 
