@@ -13,6 +13,9 @@ class Epay
             'methods' => array_values(array_filter(array_map('trim', explode(',', (string) Settings::get('payment.methods', 'alipay,wxpay'))))),
             'notify_url' => (string) Settings::get('payment.notify_url', 'http://43.248.184.131:9851/api/pay/notify'),
             'return_url' => (string) Settings::get('payment.return_url', 'http://43.248.184.131:9851/'),
+            'allow_custom_amount' => (bool) Settings::get('payment.allow_custom_amount', true),
+            'min_amount_cents' => max(1, (int) Settings::get('payment.min_amount_cents', 100)),
+            'max_amount_cents' => max(1, (int) Settings::get('payment.max_amount_cents', 100000)),
             'key' => Settings::paymentKey(),
         ];
     }

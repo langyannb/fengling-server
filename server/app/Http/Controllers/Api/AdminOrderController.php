@@ -18,8 +18,7 @@ class AdminOrderController extends Controller
         $status = (string) $request->query('status', '');
 
         $query = DB::table('orders as o')
-            ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
-            ->leftJoin('point_products as p', 'p.id', '=', 'o.product_id');
+            ->leftJoin('users as u', 'u.id', '=', 'o.user_id');
 
         if (in_array($status, ['pending', 'paid', 'failed', 'closed'], true)) {
             $query->where('o.status', $status);
@@ -37,7 +36,7 @@ class AdminOrderController extends Controller
         $total = (clone $query)->count();
         $items = $query
             ->select([
-                'o.*', 'u.username', 'u.nickname', 'p.name as product_name',
+                'o.*', 'u.username', 'u.nickname',
             ])
             ->orderByDesc('o.id')
             ->forPage($page, $pageSize)
@@ -114,8 +113,7 @@ class AdminOrderController extends Controller
     {
         $row = DB::table('orders as o')
             ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
-            ->leftJoin('point_products as p', 'p.id', '=', 'o.product_id')
-            ->select(['o.*', 'u.username', 'u.nickname', 'p.name as product_name'])
+            ->select(['o.*', 'u.username', 'u.nickname'])
             ->where('o.order_no', $orderNo)
             ->first();
 

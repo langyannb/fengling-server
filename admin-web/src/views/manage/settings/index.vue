@@ -52,7 +52,9 @@ const form = ref<Api.Settings.Data>({
     invite_invitee: 30,
     invite_ip_limit: 5,
     invite_daily_cap: 20,
-    invite_bind_days: 7
+    invite_bind_days: 7,
+    signup_quota: 1,
+    per_yuan: 100
   },
   payment: {
     enabled: false,
@@ -61,7 +63,10 @@ const form = ref<Api.Settings.Data>({
     gateway: 'https://zf.xiao-jie.cn/xpay/epay/submit.php',
     methods: 'alipay,wxpay',
     notify_url: 'http://43.248.184.131:9851/api/pay/notify',
-    return_url: 'http://43.248.184.131:9851/'
+    return_url: 'http://43.248.184.131:9851/',
+    allow_custom_amount: true,
+    min_amount_cents: 100,
+    max_amount_cents: 100000
   },
   upload: {
     image_max_mb: 10,
@@ -495,6 +500,9 @@ onMounted(loadPlayer);
               <NFormItem label="启用签到">
                 <NSwitch v-model:value="form.points.checkin_enabled" />
               </NFormItem>
+              <NFormItem label="注册赠送抽奖次数">
+                <NInputNumber v-model:value="form.points.signup_quota" :min="0" :max="9999" class="w-full" />
+              </NFormItem>
               <NGrid :cols="gridCols" :x-gap="16">
                 <NGridItem>
                   <NFormItem label="基础积分">
@@ -554,6 +562,11 @@ onMounted(loadPlayer);
                     <NInputNumber v-model:value="form.points.invite_bind_days" :min="1" :max="365" class="w-full" />
                   </NFormItem>
                 </NGridItem>
+                <NGridItem>
+                  <NFormItem label="每元兑换积分">
+                    <NInputNumber v-model:value="form.points.per_yuan" :min="1" :max="100000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
               </NGrid>
               <div class="text-12px op-60">0 表示不限制；被邀请人注册 7 天内可补填一次邀请码。</div>
             </NForm>
@@ -598,6 +611,21 @@ onMounted(loadPlayer);
                 <NGridItem>
                   <NFormItem label="同步返回地址">
                     <NInput v-model:value="form.payment.return_url" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="允许自定义金额">
+                    <NSwitch v-model:value="form.payment.allow_custom_amount" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="最小金额（分）">
+                    <NInputNumber v-model:value="form.payment.min_amount_cents" :min="1" :max="100000000" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="最大金额（分）">
+                    <NInputNumber v-model:value="form.payment.max_amount_cents" :min="1" :max="100000000" class="w-full" />
                   </NFormItem>
                 </NGridItem>
               </NGrid>

@@ -157,6 +157,7 @@ declare namespace Api {
       cooldown_seconds: number;
       success_text: string;
       empty_text: string;
+      show_stock: boolean;
     }
 
     interface Prize {

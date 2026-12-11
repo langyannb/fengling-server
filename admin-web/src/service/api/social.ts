@@ -133,6 +133,14 @@ export function fetchBatchDeleteLotteryCodes(ids: number[]) {
   });
 }
 
+export function fetchClearLotteryCodes(prizeId: number | null, all = false) {
+  return request<{ deleted: number; scope: string }>({
+    url: '/admin/lottery/codes/clear',
+    method: 'post',
+    data: all ? { all: true } : { prize_id: prizeId }
+  });
+}
+
 export function fetchGetLotteryDraws(params: {
   page: number;
   pageSize: number;

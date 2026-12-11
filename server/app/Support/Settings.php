@@ -65,6 +65,11 @@ class Settings
             'invite_ip_limit' => ['int', 5],
             'invite_daily_cap' => ['int', 20],
             'invite_bind_days' => ['int', 7],
+            'signup_quota' => ['int', 1],
+            'per_yuan' => ['int', 100],
+        ],
+        'lottery' => [
+            'show_stock' => ['bool', false],
         ],
         'payment' => [
             'enabled' => ['bool', false],
@@ -74,6 +79,9 @@ class Settings
             'methods' => ['string', 'alipay,wxpay'],
             'notify_url' => ['string', 'http://43.248.184.131:9851/api/pay/notify'],
             'return_url' => ['string', 'http://43.248.184.131:9851/'],
+            'allow_custom_amount' => ['bool', true],
+            'min_amount_cents' => ['int', 100],
+            'max_amount_cents' => ['int', 100000],
         ],
         'upload' => [
             'image_max_mb' => ['int', 10],
@@ -313,6 +321,15 @@ class Settings
             'payment' => [
                 'enabled' => $all['payment']['enabled'],
                 'methods' => $all['payment']['methods'],
+                'allow_custom_amount' => $all['payment']['allow_custom_amount'],
+                'min_amount_cents' => $all['payment']['min_amount_cents'],
+                'max_amount_cents' => $all['payment']['max_amount_cents'],
+            ],
+            'points' => [
+                'per_yuan' => $all['points']['per_yuan'],
+            ],
+            'lottery' => [
+                'show_stock' => $all['lottery']['show_stock'],
             ],
             'links' => $all['links'],
             'notice' => self::notice(),

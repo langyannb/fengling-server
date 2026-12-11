@@ -54,6 +54,8 @@ declare namespace Api {
       invite_ip_limit: number;
       invite_daily_cap: number;
       invite_bind_days: number;
+      signup_quota: number;
+      per_yuan: number;
     }
 
     interface Payment {
@@ -64,6 +66,9 @@ declare namespace Api {
       methods: string;
       notify_url: string;
       return_url: string;
+      allow_custom_amount: boolean;
+      min_amount_cents: number;
+      max_amount_cents: number;
     }
 
     interface Upload {

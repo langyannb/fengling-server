@@ -66,6 +66,8 @@
 | points.invite_ip_limit | 5 | 同 IP 24h 绑定上限（0=不限） | 否 |
 | points.invite_daily_cap | 20 | 邀请人每日邀请上限（0=不限） | 否 |
 | points.invite_bind_days | 7 | 注册后补填邀请码时限（天） | 否 |
+| points.signup_quota | 1 | 注册时赠送的抽奖次数 | 否 |
+| points.per_yuan | 100 | 自定义充值每元兑换积分 | 是 |
 
 ## payment（易支付）
 | key | 默认 | 含义 | 公开 |
@@ -77,6 +79,9 @@
 | payment.methods | alipay,wxpay | 支付方式 | 是 |
 | payment.notify_url | http://43.248.184.131:9851/api/pay/notify | 异步通知 | 否 |
 | payment.return_url | http://43.248.184.131:9851/ | 同步返回 | 否 |
+| payment.allow_custom_amount | 1 | 允许自定义充值金额 | 是 |
+| payment.min_amount_cents | 100 | 自定义最小金额（分） | 是 |
+| payment.max_amount_cents | 100000 | 自定义最大金额（分） | 是 |
 
 ## upload（上传）
 | key | 默认 | 含义 | 公开 |
@@ -128,6 +133,11 @@
 | links.banner_sub | 空 | 关于页副标题 | 是 |
 | links.app_name | 空 | 应用名 | 是 |
 | links.intro | 空 | 简介 | 是 |
+
+## lottery（抽奖展示）
+| key | 默认 | 含义 | 公开 |
+|---|---|---|---|
+| lottery.show_stock | 0 | 客户端是否显示奖品剩余份数 | 是 |
 
 ## 非 `settings.*` 的运营配置
 | key | 含义 | 公开 |

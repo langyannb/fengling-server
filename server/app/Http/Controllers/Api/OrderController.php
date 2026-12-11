@@ -15,7 +15,8 @@ class OrderController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:point_products,id'],
+            'product_id' => ['nullable', 'integer'],
+            'amount_cents' => ['nullable', 'integer', 'min:1'],
             'pay_type' => ['required', 'string', 'in:alipay,wxpay'],
         ]);
 
@@ -29,14 +30,48 @@ class OrderController extends Controller
             return $this->fail('不支持该支付方式');
         }
 
-        $product = DB::table('point_products')->where('id', $data['product_id'])->where('enabled', 1)->first();
+        $hasProduct = ! empty($data['product_id']);
+        $hasAmount = array_key_exists('amount_cents', $data) && $data['amount_cents'] !== null;
 
-        if (! $product || $product->kind !== 'points_pack') {
-            return $this->fail('积分包不存在或已下架');
+        if ($hasProduct === $hasAmount) {
+            return $this->fail('商品和自定义金额二选一');
         }
 
-        if ((int) $product->price_cents <= 0 || (int) $product->points <= 0) {
-            return $this->fail('商品价格或积分未配置');
+        if ($hasProduct) {
+            $product = DB::table('point_products')->where('id', $data['product_id'])->where('enabled', 1)->first();
+
+            if (! $product || $product->kind !== 'points_pack') {
+                return $this->fail('积分包不存在或已下架');
+            }
+
+            if ((int) $product->price_cents <= 0 || (int) $product->points <= 0) {
+                return $this->fail('商品价格或积分未配置');
+            }
+
+            $productId = (int) $product->id;
+            $productName = (string) $product->name;
+            $points = (int) $product->points;
+            $moneyCents = (int) $product->price_cents;
+        } else {
+            if (! $config['allow_custom_amount']) {
+                return $this->fail('暂不支持自定义金额');
+            }
+
+            $moneyCents = (int) $data['amount_cents'];
+
+            if ($moneyCents < $config['min_amount_cents'] || $moneyCents > $config['max_amount_cents']) {
+                return $this->fail('金额需在 ¥'.number_format($config['min_amount_cents'] / 100, 2).' - ¥'.number_format($config['max_amount_cents'] / 100, 2).' 之间');
+            }
+
+            $perYuan = max(1, (int) \App\Support\Settings::get('points.per_yuan', 100));
+            $points = (int) round($moneyCents * $perYuan / 100);
+
+            if ($points <= 0) {
+                return $this->fail('金额太小，积分不足 1');
+            }
+
+            $productId = 0;
+            $productName = '自定义充值 ¥'.number_format($moneyCents / 100, 2, '.', '');
         }
 
         $user = $request->attributes->get('user');
@@ -48,10 +83,11 @@ class OrderController extends Controller
         $id = DB::table('orders')->insertGetId([
             'order_no' => $orderNo,
             'user_id' => $user->id,
-            'product_id' => $product->id,
-            'points' => (int) $product->points,
+            'product_id' => $productId,
+            'product_name' => $productName,
+            'points' => $points,
             'quota' => 0,
-            'money_cents' => (int) $product->price_cents,
+            'money_cents' => $moneyCents,
             'pay_type' => $data['pay_type'],
             'status' => 'pending',
             'trade_no' => null,
@@ -60,12 +96,12 @@ class OrderController extends Controller
         ]);
 
         $order = DB::table('orders')->where('id', $id)->first();
-        $params = Epay::submitParams($order, (string) $product->name, $data['pay_type']);
+        $params = Epay::submitParams($order, $productName, $data['pay_type']);
 
         return $this->ok([
             'order_no' => $orderNo,
-            'money' => number_format($product->price_cents / 100, 2, '.', ''),
-            'points' => (int) $product->points,
+            'money' => number_format($moneyCents / 100, 2, '.', ''),
+            'points' => $points,
             'pay_url' => $config['gateway'],
             'method' => 'POST',
             'params' => $params,
@@ -76,8 +112,7 @@ class OrderController extends Controller
     {
         $user = $request->attributes->get('user');
         $order = DB::table('orders as o')
-            ->leftJoin('point_products as p', 'p.id', '=', 'o.product_id')
-            ->select(['o.*', 'p.name as product_name'])
+            ->select(['o.*'])
             ->where('o.order_no', $orderNo)
             ->where('o.user_id', $user->id)
             ->first();
@@ -95,12 +130,10 @@ class OrderController extends Controller
         $page = max(1, (int) $request->query('page', 1));
         $pageSize = min(100, max(1, (int) $request->query('pageSize', 20)));
 
-        $query = DB::table('orders as o')
-            ->leftJoin('point_products as p', 'p.id', '=', 'o.product_id')
-            ->where('o.user_id', $user->id);
+        $query = DB::table('orders as o')->where('o.user_id', $user->id);
         $total = (clone $query)->count();
         $items = $query
-            ->select(['o.*', 'p.name as product_name'])
+            ->select(['o.*'])
             ->orderByDesc('o.id')
             ->forPage($page, $pageSize)
             ->get()

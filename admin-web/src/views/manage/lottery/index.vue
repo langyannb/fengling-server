@@ -24,6 +24,7 @@ import {
 import type { DataTableColumns } from 'naive-ui';
 import {
   fetchBatchDeleteLotteryCodes,
+  fetchClearLotteryCodes,
   fetchDeleteLotteryCode,
   fetchDeleteLotteryPrize,
   fetchGetLotteryConfig,
@@ -57,7 +58,8 @@ const config = ref<Api.Social.LotteryConfig>({
   week_limit: 0,
   cooldown_seconds: 0,
   success_text: '',
-  empty_text: ''
+  empty_text: '',
+  show_stock: false
 });
 
 async function loadConfig() {
@@ -254,6 +256,38 @@ function toggleCode(id: number, checked: boolean) {
 
 function setCheckedCodes(keys: Array<string | number>) {
   checkedCodeIds.value = keys.map(Number);
+}
+
+function selectAllCodes() {
+  checkedCodeIds.value = codes.value.map(row => row.id);
+}
+
+function invertCodes() {
+  checkedCodeIds.value = codes.value.filter(row => !checkedCodeIds.value.includes(row.id)).map(row => row.id);
+}
+
+function clearAllCodes() {
+  const totalCodes = prizes.value.reduce((sum, prize) => sum + prize.code_total, 0);
+
+  window.$dialog?.warning({
+    title: '清空全部卡密',
+    content: `将删除全部 ${totalCodes} 条卡密（包括已发放的）。中奖记录会保留，但对应卡密将失效，此操作不可撤销。`,
+    positiveText: '全部删除',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { data, error } = await fetchClearLotteryCodes(null, true);
+
+      if (error || !data) {
+        window.$message?.error('清空失败');
+        return;
+      }
+
+      window.$message?.success(`已删除 ${data.deleted} 条卡密`);
+      checkedCodeIds.value = [];
+      loadCodes();
+      loadPrizes();
+    }
+  });
 }
 
 function handleBatchDeleteCodes() {
@@ -607,6 +641,12 @@ onMounted(() => {
                 <NSwitch v-model:value="config.enabled" />
               </NSpace>
 
+              <NSpace align="center" class="mb-12px">
+                <span>客户端显示剩余份数</span>
+                <NSwitch v-model:value="config.show_stock" />
+                <span class="text-12px op-60">关闭后客户端不显示各奖品剩余份数（后台仍显示库存）</span>
+              </NSpace>
+
               <NFormItem label="标题" required>
                 <NInput v-model:value="config.title" maxlength="50" placeholder="活动标题" />
               </NFormItem>
@@ -718,9 +758,12 @@ onMounted(() => {
             <NSelect v-model:value="codeUsed" :options="usedOptions" style="width: 130px" @update:value="handleCodeSearch" />
             <NButton type="primary" @click="handleCodeSearch">搜索</NButton>
             <NButton @click="openImport">按奖品导入</NButton>
+            <NButton size="small" @click="selectAllCodes">全选本页</NButton>
+            <NButton size="small" :disabled="!codes.length" @click="invertCodes">反选</NButton>
             <NButton type="error" ghost :disabled="!checkedCodeIds.length" @click="handleBatchDeleteCodes">
               批量删除{{ checkedCodeIds.length ? `（${checkedCodeIds.length}）` : '' }}
             </NButton>
+            <NButton type="error" @click="clearAllCodes">清空全部</NButton>
           </NSpace>
 
           <div class="flex flex-col gap-8px md:hidden">

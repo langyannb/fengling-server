@@ -387,8 +387,9 @@ try {
             // QQ 邮箱注册: 自动把 QQ 头像作为默认头像 (用户之后可在「我的 - 账号」里改)
             $qqAvatar = qq_avatar_from_email($email);
             $myInviteCode = invite_code_new();
-            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at, invite_code) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)")
-                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar, $defaultRole, $myInviteCode]);
+            $signupQuota = max(0, min(9999, (int)setting_get('points.signup_quota', '1')));
+            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at, invite_code, lottery_quota) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)")
+                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar, $defaultRole, $myInviteCode, $signupQuota]);
             $uid = (int)db()->lastInsertId();
             if ($inviter) {
                 invite_apply((int)$inviter['id'], $uid, $inviteCode, $ip);
@@ -1751,7 +1752,7 @@ try {
                 'cooldown_seconds' => (int)$cfg['cooldown_seconds'],
                 'cooldown_left'  => lottery_cooldown_left($me),
                 'show_prizes'    => (int)$cfg['show_prizes'],
-                'show_stock'     => (int)$cfg['show_stock'],
+                'show_stock'     => cfg_bool('lottery.show_stock', false) ? 1 : 0,
                 'daily_total_limit' => (int)$cfg['daily_total_limit'],
                 'daily_total_left'  => lottery_daily_total_left($cfg),
                 'success_text'   => (string)$cfg['success_text'],
@@ -3823,6 +3824,7 @@ function user_public(array $u): array
         'tags'           => user_tags_arr($u),
         'points'         => (int)($u['points'] ?? 0),
         'invite_code'    => (string)($u['invite_code'] ?? ''),
+        'lottery_quota'  => (int)($u['lottery_quota'] ?? -1),
     ];
 }
 
@@ -4804,6 +4806,7 @@ function site_settings(): array
         'feature.comments_enabled', 'feature.video_enabled', 'feature.download_requires_login',
         'content.comment_max_length', 'content.chat_max_length', 'content.nickname_max', 'content.bio_max',
         'content.group_name_max', 'content.group_desc_max', 'content.group_notice_max', 'content.notice_max', 'content.tag_max',
+        'lottery.show_stock',
         'mail.enabled', 'mail.host', 'mail.port', 'mail.secure', 'mail.username', 'mail.password',
         'mail.from_address', 'mail.from_name',
     ];

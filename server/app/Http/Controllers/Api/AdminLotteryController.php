@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -30,11 +31,16 @@ class AdminLotteryController extends Controller
             'cooldown_seconds' => ['nullable', 'integer', 'min:0', 'max:86400'],
             'success_text' => ['nullable', 'string', 'max:200'],
             'empty_text' => ['nullable', 'string', 'max:200'],
+            'show_stock' => ['nullable', 'boolean'],
         ]);
 
         // 客户端只读这些字段，其余抽奖配置保留原值
         $merged = array_merge(Setting::getJson('lottery_config'), $data);
         Setting::putJson('lottery_config', $merged);
+
+        if (array_key_exists('show_stock', $data)) {
+            Settings::setMany(['lottery' => ['show_stock' => (bool) $data['show_stock']]]);
+        }
 
         return $this->ok($this->formatConfig($merged));
     }
@@ -217,15 +223,32 @@ class AdminLotteryController extends Controller
     public function clearCodes(Request $request)
     {
         $data = $request->validate([
-            'prize_id' => ['required', 'integer', 'exists:lottery_prizes,id'],
+            'prize_id' => ['nullable', 'integer'],
+            'all' => ['nullable', 'boolean'],
         ]);
 
+        if (! empty($data['all'])) {
+            $deleted = DB::table('lottery_codes')->delete();
+
+            return $this->ok(['deleted' => $deleted, 'scope' => 'all']);
+        }
+
+        $prizeId = (int) ($data['prize_id'] ?? 0);
+
+        if ($prizeId <= 0) {
+            return $this->fail('请选择奖品或勾选清空全部');
+        }
+
+        if (! DB::table('lottery_prizes')->where('id', $prizeId)->exists()) {
+            return $this->fail('奖品不存在');
+        }
+
         $deleted = DB::table('lottery_codes')
-            ->where('prize_id', $data['prize_id'])
+            ->where('prize_id', $prizeId)
             ->where('user_id', 0)
             ->delete();
 
-        return $this->ok(['deleted' => $deleted]);
+        return $this->ok(['deleted' => $deleted, 'scope' => 'prize_unused']);
     }
 
     public function batchDeleteCodes(Request $request)
@@ -544,6 +567,7 @@ class AdminLotteryController extends Controller
             'cooldown_seconds' => (int) ($data['cooldown_seconds'] ?? 0),
             'success_text' => (string) ($data['success_text'] ?? ''),
             'empty_text' => (string) ($data['empty_text'] ?? ''),
+            'show_stock' => (bool) Settings::get('lottery.show_stock', false),
         ];
     }
 }
