@@ -57,3 +57,15 @@ rsync -az --delete dist/ root@host:/data/www/fengling-admin/
 4. `src/router/routes/index.ts` 的 `appRoutes` 增加路由，`meta.i18nKey` 指向 `route.<name>`。
 5. `src/locales/langs/{zh-cn,en-us}.json` 增加 `route.<name>`，菜单标题即取此处。
 6. 不在 `elegant/` 下手改：views 目录变化后插件会自动生成 `imports.ts`，自定义路由优先。
+
+## 移动端表单规范（< 768px）
+
+新增/编辑统一用 `NDrawer`，不要写死宽度：
+
+- 宽度：`const drawerWidth = computed(() => (isMobile ? '100vw' : 420/440/460))`，窄屏铺满视口。
+- 内容内边距：`:body-content-style="contentStyle"`，窄屏 16px。
+- 底部操作：放在 `NDrawerContent` 的 `#footer`（默认固定在抽屉底部），窄屏 `:footer-style="footerStyle"` 带 `env(safe-area-inset-bottom)`。
+- 栅格：`<NGrid :cols="isMobile ? 1 : 2">`，禁止写死 `:cols="2"`。
+- 表单：`label-placement="top"`，输入框 `class="w-full"`。
+- 列表页 <768px 用卡片，不用横向滚动表格。
+- 参考实现：`src/views/manage/categories/modules/category-form.vue`。

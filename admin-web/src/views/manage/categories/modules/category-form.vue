@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
 import { fetchCreateCategory, fetchUpdateCategory, fetchUploadFile } from '@/service/api';
 
 defineOptions({ name: 'CategoryForm' });
 
 const show = defineModel<boolean>('show', { required: true });
+
+const isMobile = useMediaQuery('(max-width: 767px)');
+const drawerWidth = computed(() => (isMobile.value ? '100vw' : 460));
+const gridCols = computed(() => (isMobile.value ? 1 : 2));
+const contentStyle = computed(() => (isMobile.value ? { padding: '16px' } : undefined));
+const footerStyle = computed(() =>
+  isMobile.value
+    ? { padding: '12px 16px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }
+    : undefined
+);
 
 const props = defineProps<{
   record: Api.Content.Category | null;
@@ -99,8 +110,8 @@ async function handleSave() {
 </script>
 
 <template>
-  <NDrawer v-model:show="show" :width="460">
-    <NDrawerContent title="分类" closable>
+  <NDrawer v-model:show="show" :width="drawerWidth">
+    <NDrawerContent title="分类" closable :body-content-style="contentStyle" :footer-style="footerStyle">
       <NForm label-placement="top">
         <NFormItem label="名称" required>
           <NInput v-model:value="form.name" placeholder="分类名称" maxlength="50" />
@@ -118,7 +129,7 @@ async function handleSave() {
           </div>
         </NFormItem>
 
-        <NGrid :cols="2" :x-gap="16">
+        <NGrid :cols="gridCols" :x-gap="16">
           <NGridItem>
             <NFormItem label="颜色">
               <NColorPicker v-model:value="form.color" :show-alpha="false" class="w-full" />

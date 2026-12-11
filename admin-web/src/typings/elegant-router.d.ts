@@ -36,10 +36,14 @@ declare module "@elegant-router/types" {
     "404": "/404";
     "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?";
     "manage": "/manage";
+    "manage_about": "/manage/about";
     "manage_apps": "/manage/apps";
     "manage_apps_edit": "/manage/apps/edit";
     "manage_banners": "/manage/banners";
     "manage_categories": "/manage/categories";
+    "manage_contributors": "/manage/contributors";
+    "manage_notice": "/manage/notice";
+    "manage_users": "/manage/users";
     "manage_version": "/manage/version";
   };
 
@@ -112,10 +116,14 @@ declare module "@elegant-router/types" {
     | "403"
     | "404"
     | "login"
+    | "manage_about"
     | "manage_apps_edit"
     | "manage_apps"
     | "manage_banners"
     | "manage_categories"
+    | "manage_contributors"
+    | "manage_notice"
+    | "manage_users"
     | "manage_version"
   >;
 

@@ -40,6 +40,26 @@ export function fetchDeleteBanner(id: number) {
   return request<boolean>({ url: `/admin/banners/${id}`, method: 'delete' });
 }
 
+/** 公告配置 */
+export function fetchGetNotice() {
+  return request<Api.Content.Notice>({ url: '/admin/notice', method: 'get' });
+}
+
+/** 保存公告 */
+export function fetchUpdateNotice(data: Api.Content.Notice) {
+  return request<Api.Content.Notice>({ url: '/admin/notice', method: 'put', data });
+}
+
+/** 关于/联系配置 */
+export function fetchGetAbout() {
+  return request<Api.Content.About>({ url: '/admin/about', method: 'get' });
+}
+
+/** 保存关于/联系配置 */
+export function fetchUpdateAbout(data: Api.Content.About) {
+  return request<Api.Content.About>({ url: '/admin/about', method: 'put', data });
+}
+
 /** 版本配置 */
 export function fetchGetVersion() {
   return request<Api.Content.Version>({ url: '/admin/version', method: 'get' });

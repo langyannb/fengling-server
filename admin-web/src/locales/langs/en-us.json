@@ -302,7 +302,11 @@
     "manage_apps_edit": "Edit App",
     "manage_categories": "Categories",
     "manage_banners": "Banners",
-    "manage_version": "Version"
+    "manage_version": "Version",
+    "manage_notice": "Notice",
+    "manage_about": "About",
+    "manage_contributors": "Contributors",
+    "manage_users": "Users"
   },
   "page": {
     "login": {

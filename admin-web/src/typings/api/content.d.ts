@@ -66,6 +66,27 @@ declare namespace Api {
       is_active: boolean;
     }
 
+    interface Notice {
+      content: string;
+      mode: string;
+      enabled: boolean;
+    }
+
+    interface About {
+      app_name: string;
+      intro: string;
+      qq_group: string;
+      qq_key: string;
+      qq_url: string;
+      qq_channel: string;
+      website: string;
+      github: string;
+      feedback: string;
+      donate: string;
+      banner_text: string;
+      banner_sub: string;
+    }
+
     interface Version {
       version: string;
       url: string;

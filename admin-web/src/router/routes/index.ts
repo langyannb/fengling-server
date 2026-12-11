@@ -54,6 +54,46 @@ const appRoutes = [
         }
       },
       {
+        name: 'manage_notice',
+        path: '/manage/notice',
+        component: 'view.manage_notice',
+        meta: {
+          title: 'manage_notice',
+          i18nKey: 'route.manage_notice',
+          icon: 'mdi:bullhorn-outline'
+        }
+      },
+      {
+        name: 'manage_about',
+        path: '/manage/about',
+        component: 'view.manage_about',
+        meta: {
+          title: 'manage_about',
+          i18nKey: 'route.manage_about',
+          icon: 'mdi:information-outline'
+        }
+      },
+      {
+        name: 'manage_contributors',
+        path: '/manage/contributors',
+        component: 'view.manage_contributors',
+        meta: {
+          title: 'manage_contributors',
+          i18nKey: 'route.manage_contributors',
+          icon: 'mdi:account-heart-outline'
+        }
+      },
+      {
+        name: 'manage_users',
+        path: '/manage/users',
+        component: 'view.manage_users',
+        meta: {
+          title: 'manage_users',
+          i18nKey: 'route.manage_users',
+          icon: 'mdi:account-multiple-outline'
+        }
+      },
+      {
         name: 'manage_apps_edit',
         path: '/manage/apps/:id/edit',
         component: 'view.manage_apps_edit',

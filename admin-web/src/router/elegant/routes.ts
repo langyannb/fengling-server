@@ -53,6 +53,15 @@ export const generatedRoutes: GeneratedRoute[] = [
     },
     children: [
       {
+        name: 'manage_about',
+        path: '/manage/about',
+        component: 'view.manage_about',
+        meta: {
+          title: 'manage_about',
+          i18nKey: 'route.manage_about'
+        }
+      },
+      {
         name: 'manage_apps',
         path: '/manage/apps',
         component: 'view.manage_apps',
@@ -88,6 +97,33 @@ export const generatedRoutes: GeneratedRoute[] = [
         meta: {
           title: 'manage_categories',
           i18nKey: 'route.manage_categories'
+        }
+      },
+      {
+        name: 'manage_contributors',
+        path: '/manage/contributors',
+        component: 'view.manage_contributors',
+        meta: {
+          title: 'manage_contributors',
+          i18nKey: 'route.manage_contributors'
+        }
+      },
+      {
+        name: 'manage_notice',
+        path: '/manage/notice',
+        component: 'view.manage_notice',
+        meta: {
+          title: 'manage_notice',
+          i18nKey: 'route.manage_notice'
+        }
+      },
+      {
+        name: 'manage_users',
+        path: '/manage/users',
+        component: 'view.manage_users',
+        meta: {
+          title: 'manage_users',
+          i18nKey: 'route.manage_users'
         }
       },
       {

@@ -18,9 +18,13 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   403: () => import("@/views/_builtin/403/index.vue"),
   404: () => import("@/views/_builtin/404/index.vue"),
   login: () => import("@/views/_builtin/login/index.vue"),
+  manage_about: () => import("@/views/manage/about/index.vue"),
   manage_apps_edit: () => import("@/views/manage/apps/edit/index.vue"),
   manage_apps: () => import("@/views/manage/apps/index.vue"),
   manage_banners: () => import("@/views/manage/banners/index.vue"),
   manage_categories: () => import("@/views/manage/categories/index.vue"),
+  manage_contributors: () => import("@/views/manage/contributors/index.vue"),
+  manage_notice: () => import("@/views/manage/notice/index.vue"),
+  manage_users: () => import("@/views/manage/users/index.vue"),
   manage_version: () => import("@/views/manage/version/index.vue"),
 };

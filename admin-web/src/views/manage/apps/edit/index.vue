@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
 import { useRoute, useRouter } from 'vue-router';
 import {
   fetchGetApp,
@@ -13,6 +14,8 @@ defineOptions({ name: 'ManageAppsEdit' });
 const route = useRoute();
 const router = useRouter();
 const appId = computed(() => Number(route.params.id));
+const isMobile = useMediaQuery('(max-width: 767px)');
+const gridCols = computed(() => (isMobile.value ? 1 : 2));
 
 const loading = ref(false);
 const saving = ref(false);
@@ -176,7 +179,7 @@ onActivated(loadIfNeeded);
             <NInput v-model:value="form.name" placeholder="软件名称" />
           </NFormItem>
 
-          <NGrid :cols="2" :x-gap="16">
+          <NGrid :cols="gridCols" :x-gap="16">
             <NGridItem>
               <NFormItem label="分类">
                 <NSelect v-model:value="form.category_id" :options="categoryOptions" placeholder="选择分类" clearable />

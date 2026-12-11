@@ -302,7 +302,11 @@
     "manage_apps_edit": "编辑软件",
     "manage_categories": "分类管理",
     "manage_banners": "轮播图",
-    "manage_version": "版本发布"
+    "manage_version": "版本发布",
+    "manage_notice": "公告设置",
+    "manage_about": "关于 / 联系",
+    "manage_contributors": "投稿人",
+    "manage_users": "用户管理"
   },
   "page": {
     "login": {

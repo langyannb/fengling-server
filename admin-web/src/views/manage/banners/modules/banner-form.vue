@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
 import { fetchCreateBanner, fetchUpdateBanner, fetchUploadFile } from '@/service/api';
 
 defineOptions({ name: 'BannerForm' });
 
 const show = defineModel<boolean>('show', { required: true });
+
+const isMobile = useMediaQuery('(max-width: 767px)');
+const drawerWidth = computed(() => (isMobile.value ? '100vw' : 460));
+const gridCols = computed(() => (isMobile.value ? 1 : 2));
+const contentStyle = computed(() => (isMobile.value ? { padding: '16px' } : undefined));
+const footerStyle = computed(() =>
+  isMobile.value
+    ? { padding: '12px 16px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }
+    : undefined
+);
 
 const props = defineProps<{ record: Api.Content.Banner | null }>();
 
@@ -84,8 +95,8 @@ async function handleSave() {
 </script>
 
 <template>
-  <NDrawer v-model:show="show" :width="460">
-    <NDrawerContent title="轮播图" closable>
+  <NDrawer v-model:show="show" :width="drawerWidth">
+    <NDrawerContent title="轮播图" closable :body-content-style="contentStyle" :footer-style="footerStyle">
       <NForm label-placement="top">
         <NFormItem label="图片" required>
           <div>
@@ -105,7 +116,7 @@ async function handleSave() {
           <NInput v-model:value="formData.url" placeholder="https://" maxlength="500" />
         </NFormItem>
 
-        <NGrid :cols="2" :x-gap="16">
+        <NGrid :cols="gridCols" :x-gap="16">
           <NGridItem>
             <NFormItem label="关联软件 ID">
               <NInputNumber v-model:value="formData.app_id" :min="1" class="w-full" clearable />
