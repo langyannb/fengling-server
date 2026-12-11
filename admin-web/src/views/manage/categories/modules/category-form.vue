@@ -29,8 +29,7 @@ const form = reactive<Api.Content.CategoryPayload>({
   parent_id: 0,
   color: '#4C6FFF',
   icon: '',
-  sort_order: 0,
-  is_active: true
+  sort_order: 0
 });
 
 const saving = ref(false);
@@ -50,8 +49,7 @@ watch(show, value => {
     parent_id: 0,
     color: '#4C6FFF',
     icon: '',
-    sort_order: 0,
-    is_active: true
+    sort_order: 0
   });
 
   if (props.record) {
@@ -60,8 +58,7 @@ watch(show, value => {
       parent_id: props.record.parent_id,
       color: props.record.color,
       icon: props.record.icon,
-      sort_order: props.record.sort_order,
-      is_active: props.record.is_active
+      sort_order: props.record.sort_order
     });
   }
 });

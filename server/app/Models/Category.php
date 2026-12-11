@@ -17,7 +17,6 @@ class Category extends Model
         'color',
         'icon',
         'sort_order',
-        'is_active',
     ];
 
     protected function casts(): array
@@ -25,7 +24,6 @@ class Category extends Model
         return [
             'parent_id' => 'integer',
             'sort_order' => 'integer',
-            'is_active' => 'boolean',
         ];
     }
 

@@ -15,7 +15,6 @@ declare namespace Api {
       color: string;
       icon: string;
       sort_order: number;
-      is_active: boolean;
     }
 
     interface CategoryParent {
@@ -37,7 +36,6 @@ declare namespace Api {
       color: string;
       icon: string;
       sort_order: number;
-      is_active: boolean;
     }
 
     interface Banner {

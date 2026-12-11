@@ -23,11 +23,6 @@ class AdminCategoryController extends Controller
             $query->where('name', 'like', "%{$keyword}%");
         }
 
-        $isActive = $request->query('is_active');
-        if ($isActive !== null && $isActive !== '') {
-            $query->where('is_active', (bool) $isActive);
-        }
-
         $parentId = $request->query('parent_id');
         if ($parentId !== null && $parentId !== '') {
             $query->where('parent_id', (int) $parentId);
@@ -129,7 +124,6 @@ class AdminCategoryController extends Controller
             'color' => ['nullable', 'string', 'max:20'],
             'icon' => ['nullable', 'string', 'max:255'],
             'sort_order' => ['nullable', 'integer'],
-            'is_active' => ['nullable', 'boolean'],
         ]);
     }
 
@@ -170,7 +164,6 @@ class AdminCategoryController extends Controller
             'color' => $category->color,
             'icon' => $category->icon,
             'sort_order' => $category->sort_order,
-            'is_active' => (bool) $category->is_active,
         ];
     }
 }
