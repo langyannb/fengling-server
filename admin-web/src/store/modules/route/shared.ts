@@ -130,7 +130,37 @@ export function getGlobalMenusByAuthRoutes(routes: ElegantConstRoute[]) {
     }
   });
 
-  return menus;
+  return groupMenus(menus);
+}
+
+/** 把 meta.group 相同的菜单收进一个可折叠分组 */
+function groupMenus(menus: App.Global.Menu[]) {
+  const result: App.Global.Menu[] = [];
+  const groups = new Map<string, App.Global.Menu>();
+
+  menus.forEach(menu => {
+    if (!menu.group) {
+      result.push(menu);
+      return;
+    }
+
+    let group = groups.get(menu.group);
+
+    if (!group) {
+      group = {
+        key: `group_${groups.size}`,
+        label: menu.group,
+        icon: menu.icon,
+        children: []
+      } as unknown as App.Global.Menu;
+      groups.set(menu.group, group);
+      result.push(group);
+    }
+
+    group.children!.push(menu);
+  });
+
+  return result;
 }
 
 /**
@@ -170,7 +200,8 @@ function getGlobalMenuByBaseRoute(route: RouteLocationNormalizedLoaded | Elegant
   const { SvgIconVNode } = useSvgIcon();
 
   const { name, path } = route;
-  const { title, i18nKey, icon = import.meta.env.VITE_MENU_ICON, localIcon, iconFontSize } = route.meta ?? {};
+  const { title, i18nKey, icon = import.meta.env.VITE_MENU_ICON, localIcon, iconFontSize, group, groupIcon } =
+    route.meta ?? {};
 
   const label = i18nKey ? $t(i18nKey) : title!;
 
@@ -180,7 +211,9 @@ function getGlobalMenuByBaseRoute(route: RouteLocationNormalizedLoaded | Elegant
     i18nKey,
     routeKey: name as RouteKey,
     routePath: path as RouteMap[RouteKey],
-    icon: SvgIconVNode({ icon, localIcon, fontSize: iconFontSize || 20 })
+    icon: SvgIconVNode({ icon, localIcon, fontSize: iconFontSize || 20 }),
+    group: group || undefined,
+    groupIcon: groupIcon || undefined
   };
 
   return menu;

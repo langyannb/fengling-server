@@ -127,6 +127,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_dashboard',
+        path: '/manage/dashboard',
+        component: 'view.manage_dashboard',
+        meta: {
+          title: 'manage_dashboard',
+          i18nKey: 'route.manage_dashboard'
+        }
+      },
+      {
         name: 'manage_groups',
         path: '/manage/groups',
         component: 'view.manage_groups',

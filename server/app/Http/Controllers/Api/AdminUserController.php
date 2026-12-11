@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminUserController extends Controller
 {
@@ -102,9 +103,150 @@ class AdminUserController extends Controller
             return $this->fail('不能删除最后一个管理员');
         }
 
-        $user->delete();
+        $result = DB::transaction(function () use ($id) {
+            $counts = $this->deleteCounts($id);
 
-        return $this->ok(true);
+            // 清私聊与群聊消息；评论软删保留审计
+            DB::table('social_pm_messages')->where('from_user', $id)->orWhere('to_user', $id)->delete();
+            DB::table('social_pms')->where('user_a', $id)->orWhere('user_b', $id)->delete();
+            DB::table('social_messages')->where('user_id', $id)->delete();
+            DB::table('app_comments')->where('user_id', $id)->update(['is_deleted' => 1]);
+            DB::table('social_group_members')->where('user_id', $id)->delete();
+            DB::table('social_user_mutes')->where('user_id', $id)->delete();
+            DB::table('notifications')->where('user_id', $id)->delete();
+            DB::table('sessions')->where('user_id', $id)->delete();
+
+            // 抽奖记录一并清掉，已发卡密退回卡密池
+            $codeIds = DB::table('lottery_draws')->where('user_id', $id)->pluck('code_id')->filter()->all();
+            if ($codeIds) {
+                DB::table('lottery_codes')->whereIn('id', $codeIds)->update(['user_id' => 0, 'used_at' => null]);
+            }
+            DB::table('lottery_draws')->where('user_id', $id)->delete();
+
+            DB::table('users')->where('id', $id)->delete();
+
+            return $counts;
+        });
+
+        return $this->ok($result);
+    }
+
+    public function destroyPreview(int $id)
+    {
+        if (! DB::table('users')->where('id', $id)->exists()) {
+            return $this->fail('用户不存在', 404);
+        }
+
+        return $this->ok($this->deleteCounts($id));
+    }
+
+    public function mute(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'group_id' => ['nullable', 'integer', 'exists:social_groups,id'],
+            'until_at' => ['nullable', 'date'],
+            'minutes' => ['nullable', 'integer', 'min:0', 'max:432000'],
+            'reason' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $user = DB::table('users')->where('id', $id)->first();
+
+        if (! $user) {
+            return $this->fail('用户不存在', 404);
+        }
+
+        if (($user->role ?? '') === 'admin') {
+            return $this->fail('不能禁言管理员');
+        }
+
+        $groupId = (int) ($data['group_id'] ?? 0);
+        $untilAt = $data['until_at'] ?? null;
+
+        if (! $untilAt) {
+            $minutes = (int) ($data['minutes'] ?? 0);
+            $untilAt = $minutes > 0 ? now()->addMinutes($minutes) : null;
+        }
+
+        $reason = trim((string) ($data['reason'] ?? ''));
+        $adminId = (int) ($request->attributes->get('admin_user')->id ?? 0);
+
+        DB::table('social_user_mutes')->updateOrInsert(
+            ['group_id' => $groupId, 'user_id' => $id],
+            [
+                'until_at' => $untilAt,
+                'reason' => $reason,
+                'created_by' => $adminId,
+                'created_at' => now(),
+            ]
+        );
+
+        return $this->ok([
+            'user_id' => $id,
+            'group_id' => $groupId,
+            'until_at' => $untilAt ? (string) $untilAt : '',
+            'reason' => $reason,
+        ]);
+    }
+
+    public function unmute(Request $request, int $id)
+    {
+        $groupId = (int) $request->input('group_id', 0);
+
+        $removed = DB::table('social_user_mutes')
+            ->where('user_id', $id)
+            ->where('group_id', $groupId)
+            ->delete();
+
+        return $this->ok(['user_id' => $id, 'group_id' => $groupId, 'removed' => $removed]);
+    }
+
+    public function setTags(Request $request, int $id)
+    {
+        if (! DB::table('users')->where('id', $id)->exists()) {
+            return $this->fail('用户不存在', 404);
+        }
+
+        $tags = $this->normalizeTags((string) $request->input('tags', ''));
+        DB::table('users')->where('id', $id)->update(['tags' => implode(',', $tags)]);
+
+        return $this->ok(['user_id' => $id, 'tags' => $tags]);
+    }
+
+    private function deleteCounts(int $id): array
+    {
+        return [
+            'social_messages' => DB::table('social_messages')->where('user_id', $id)->count(),
+            'pm_messages' => DB::table('social_pm_messages')
+                ->where('from_user', $id)
+                ->orWhere('to_user', $id)
+                ->count(),
+            'pm_conversations' => DB::table('social_pms')
+                ->where('user_a', $id)
+                ->orWhere('user_b', $id)
+                ->count(),
+            'comments' => DB::table('app_comments')->where('user_id', $id)->where('is_deleted', 0)->count(),
+            'group_memberships' => DB::table('social_group_members')->where('user_id', $id)->count(),
+            'notifications' => DB::table('notifications')->where('user_id', $id)->count(),
+            'lottery_draws' => DB::table('lottery_draws')->where('user_id', $id)->count(),
+        ];
+    }
+
+    private function normalizeTags(string $raw): array
+    {
+        $out = [];
+
+        foreach (preg_split('/[,，、]+/u', $raw) ?: [] as $tag) {
+            $tag = trim($tag);
+            if ($tag === '' || mb_strlen($tag) > 10 || in_array($tag, $out, true)) {
+                continue;
+            }
+            $out[] = $tag;
+            if (count($out) >= 5) {
+                break;
+            }
+        }
+
+        return $out;
     }
 
     private function format(User $user): array

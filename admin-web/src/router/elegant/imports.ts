@@ -26,6 +26,7 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   manage_comments: () => import("@/views/manage/comments/index.vue"),
   manage_contributors: () => import("@/views/manage/contributors/index.vue"),
   "manage_crash-reports": () => import("@/views/manage/crash-reports/index.vue"),
+  manage_dashboard: () => import("@/views/manage/dashboard/index.vue"),
   manage_groups: () => import("@/views/manage/groups/index.vue"),
   "manage_harm-reports": () => import("@/views/manage/harm-reports/index.vue"),
   manage_lottery: () => import("@/views/manage/lottery/index.vue"),

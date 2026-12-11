@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import { fetchUpdateGroup, fetchUploadFile } from '@/service/api';
+import GroupMembers from './group-members.vue';
 
 defineOptions({ name: 'GroupForm' });
 
@@ -30,6 +31,7 @@ const form = ref<Api.Social.GroupPayload>({
 
 const saving = ref(false);
 const uploading = ref(false);
+const showMembers = ref(false);
 const iconInput = ref<HTMLInputElement>();
 
 watch(show, value => {
@@ -136,11 +138,14 @@ async function handleSave() {
       <template #footer>
         <NSpace>
           <NButton type="primary" :loading="saving" @click="handleSave">保存</NButton>
+          <NButton v-if="record" @click="showMembers = true">成员管理</NButton>
           <NButton @click="show = false">取消</NButton>
         </NSpace>
       </template>
     </NDrawerContent>
   </NDrawer>
+
+  <GroupMembers v-model:show="showMembers" :group="record" />
 </template>
 
 <style scoped></style>

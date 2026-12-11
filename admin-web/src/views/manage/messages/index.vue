@@ -3,7 +3,7 @@ import { computed, onActivated, onMounted, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import { NButton, NDataTable, NInput, NPagination, NSelect, NSpace, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
-import { fetchDeleteGroupMessage, fetchGetGroupMessages } from '@/service/api';
+import { fetchClearGroupMessages, fetchDeleteGroupMessage, fetchGetGroupMessages } from '@/service/api';
 
 defineOptions({ name: 'ManageGroupMessages' });
 
@@ -81,6 +81,36 @@ function handleDelete(row: Api.Social.Message) {
   });
 }
 
+function handleClear() {
+  if (groupId.value === '') {
+    window.$message?.warning('请先选择要清空的群组');
+    return;
+  }
+
+  const groupName = groupNames.value.get(Number(groupId.value)) || `#${groupId.value}`;
+
+  window.$dialog?.warning({
+    title: '清空群消息',
+    content: `将删除「${groupName}」当前筛选下的 ${total.value} 条消息，此操作不可撤销。`,
+    positiveText: '清空',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { data, error } = await fetchClearGroupMessages(
+        Number(groupId.value),
+        keyword.value || undefined
+      );
+
+      if (error || !data) {
+        window.$message?.error('清空失败');
+        return;
+      }
+
+      window.$message?.success(`已删除 ${data.deleted} 条消息`);
+      getData();
+    }
+  });
+}
+
 const columns: DataTableColumns<Api.Social.Message> = [
   { key: 'group', title: '群组', width: 120, render: row => groupNames.value.get(row.group_id) || row.group_id },
   { key: 'sender', title: '发送者', width: 130, render: row => senderName(row) },
@@ -124,6 +154,7 @@ onActivated(getData);
         />
         <NSelect v-model:value="groupId" :options="groupOptions" style="width: 160px" @update:value="handleSearch" />
         <NButton type="primary" @click="handleSearch">搜索</NButton>
+        <NButton type="error" ghost :disabled="groupId === ''" @click="handleClear">清空该群消息</NButton>
       </NSpace>
 
       <div v-if="isMobile" class="flex flex-col gap-8px">

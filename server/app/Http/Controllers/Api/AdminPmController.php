@@ -88,4 +88,52 @@ class AdminPmController extends Controller
             'pageSize' => $pageSize,
         ]);
     }
+
+    public function destroy(int $id)
+    {
+        if (! DB::table('social_pms')->where('id', $id)->exists()) {
+            return $this->fail('会话不存在', 404);
+        }
+
+        $deleted = DB::transaction(function () use ($id) {
+            $count = DB::table('social_pm_messages')->where('conv_id', $id)->count();
+            DB::table('social_pm_messages')->where('conv_id', $id)->delete();
+            DB::table('social_pms')->where('id', $id)->update([
+                'last_message_id' => 0,
+                'last_at' => null,
+            ]);
+
+            return $count;
+        });
+
+        return $this->ok(['deleted' => $deleted]);
+    }
+
+    public function destroyMessage(int $id, int $messageId)
+    {
+        $message = DB::table('social_pm_messages')
+            ->where('id', $messageId)
+            ->where('conv_id', $id)
+            ->first();
+
+        if (! $message) {
+            return $this->fail('消息不存在', 404);
+        }
+
+        DB::transaction(function () use ($id, $messageId) {
+            DB::table('social_pm_messages')->where('id', $messageId)->delete();
+
+            $lastId = (int) DB::table('social_pm_messages')->where('conv_id', $id)->max('id');
+            $lastAt = $lastId > 0
+                ? DB::table('social_pm_messages')->where('id', $lastId)->value('created_at')
+                : null;
+
+            DB::table('social_pms')->where('id', $id)->update([
+                'last_message_id' => $lastId,
+                'last_at' => $lastAt,
+            ]);
+        });
+
+        return $this->ok(['deleted' => 1]);
+    }
 }

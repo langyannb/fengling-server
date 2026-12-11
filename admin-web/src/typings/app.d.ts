@@ -227,6 +227,10 @@ declare namespace App {
       routePath: RoutePath;
       /** The menu icon */
       icon?: () => VNode;
+      /** Menu group label */
+      group?: string;
+      /** Menu group icon */
+      groupIcon?: string;
       /** The menu children */
       children?: Menu[];
     };

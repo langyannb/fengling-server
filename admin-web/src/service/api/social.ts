@@ -13,6 +13,20 @@ export function fetchDeleteGroup(id: number) {
   return request<boolean>({ url: `/admin/groups/${id}`, method: 'delete' });
 }
 
+export function fetchGetGroupMembers(
+  id: number,
+  params: { page: number; pageSize: number; keyword?: string }
+) {
+  return request<Api.Social.GroupMemberList>({ url: `/admin/groups/${id}/members`, method: 'get', params });
+}
+
+export function fetchRemoveGroupMember(id: number, userId: number) {
+  return request<{ group_id: number; user_id: number; removed: number; member_count: number }>({
+    url: `/admin/groups/${id}/members/${userId}`,
+    method: 'delete'
+  });
+}
+
 /** 群消息 */
 export function fetchGetGroupMessages(params: Api.Social.PageQuery & { group_id?: number | null }) {
   return request<Api.Social.MessageList>({ url: '/admin/group-messages', method: 'get', params });
@@ -22,6 +36,14 @@ export function fetchDeleteGroupMessage(id: number) {
   return request<boolean>({ url: `/admin/group-messages/${id}`, method: 'delete' });
 }
 
+export function fetchClearGroupMessages(groupId: number, keyword?: string) {
+  return request<{ deleted: number }>({
+    url: '/admin/group-messages/clear',
+    method: 'post',
+    data: { group_id: groupId, keyword }
+  });
+}
+
 /** 私聊 */
 export function fetchGetPms(params: Api.Social.PageQuery) {
   return request<Api.Social.PmList>({ url: '/admin/pms', method: 'get', params });
@@ -29,6 +51,17 @@ export function fetchGetPms(params: Api.Social.PageQuery) {
 
 export function fetchGetPmMessages(id: number, params: { page: number; pageSize: number }) {
   return request<Api.Social.PmMessageList>({ url: `/admin/pms/${id}/messages`, method: 'get', params });
+}
+
+export function fetchDeletePmMessage(convId: number, messageId: number) {
+  return request<{ deleted: number }>({
+    url: `/admin/pms/${convId}/messages/${messageId}`,
+    method: 'delete'
+  });
+}
+
+export function fetchClearPmConversation(id: number) {
+  return request<{ deleted: number }>({ url: `/admin/pms/${id}`, method: 'delete' });
 }
 
 /** 通知 */

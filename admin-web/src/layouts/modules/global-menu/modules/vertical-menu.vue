@@ -30,15 +30,29 @@ function updateExpandedKeys() {
     expandedKeys.value = [];
     return;
   }
-  expandedKeys.value = routeStore.getSelectedMenuKeyPath(selectedKey.value);
+
+  // 默认展开所有分组，当前页面所在分组也保持展开
+  const groupKeys: string[] = [];
+  const collect = (menus: App.Global.Menu[]) => {
+    menus.forEach(menu => {
+      if (menu.children?.length) {
+        groupKeys.push(menu.key);
+        collect(menu.children);
+      }
+    });
+  };
+  collect(routeStore.menus);
+
+  const selectedPath = routeStore.getSelectedMenuKeyPath(selectedKey.value);
+  expandedKeys.value = Array.from(new Set([...groupKeys, ...selectedPath]));
 }
 
 watch(
-  () => route.name,
+  () => [route.name, routeStore.menus],
   () => {
     updateExpandedKeys();
   },
-  { immediate: true }
+  { immediate: true, deep: true }
 );
 
 /** 手机端点击菜单后收起抽屉，避免遮住刚打开的页面 */

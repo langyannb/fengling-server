@@ -50,6 +50,28 @@ declare namespace Api {
       is_active: boolean;
     }
 
+    interface DeletePreview {
+      social_messages: number;
+      pm_messages: number;
+      pm_conversations: number;
+      comments: number;
+      group_memberships: number;
+      notifications: number;
+      lottery_draws: number;
+    }
+
+    interface MutePayload {
+      group_id?: number;
+      until_at?: string | null;
+      minutes?: number;
+      reason?: string;
+    }
+
+    interface TagData {
+      presets: string[];
+      used: string[];
+    }
+
     interface ListData {
       items: Item[];
       total: number;

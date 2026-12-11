@@ -98,4 +98,133 @@ class AdminVideoMessageController extends Controller
 
         return $this->ok(true);
     }
+
+    public function usage()
+    {
+        return $this->ok($this->usageStats());
+    }
+
+    public function clean(Request $request)
+    {
+        $data = $request->validate([
+            'mode' => ['required', 'string', 'in:over_limit,all'],
+        ]);
+
+        $config = $this->videoConfig();
+        $result = ['deleted' => 0, 'freed_bytes' => 0, 'visited' => 0, 'mode' => $data['mode']];
+
+        $rows = [];
+        foreach (['social_messages', 'social_pm_messages'] as $table) {
+            DB::table($table)
+                ->where('video', '<>', '')
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->select(['id', 'video', 'video_size', 'created_at', 'content'])
+                ->get()
+                ->each(function ($row) use (&$rows, $table) {
+                    $rows[] = [
+                        'table' => $table,
+                        'id' => (int) $row->id,
+                        'size' => (int) $row->video_size,
+                        'created_at' => (string) $row->created_at,
+                    ];
+                });
+        }
+
+        $result['visited'] = count($rows);
+        $total = array_sum(array_column($rows, 'size'));
+        $limitBytes = $config['total_limit_mb'] * 1024 * 1024;
+        $deadline = $config['keep_days'] > 0 ? now()->subDays($config['keep_days'])->timestamp : 0;
+        $doomed = [];
+
+        foreach ($rows as $index => $row) {
+            $time = strtotime($row['created_at']) ?: 0;
+
+            if ($data['mode'] === 'all' || ($deadline > 0 && $time > 0 && $time < $deadline)) {
+                $doomed[$index] = true;
+                $total -= $row['size'];
+                continue;
+            }
+
+            if ($total > $limitBytes) {
+                $doomed[$index] = true;
+                $total -= $row['size'];
+            }
+        }
+
+        foreach (array_keys($doomed) as $index) {
+            $row = $rows[$index];
+            DB::table($row['table'])->where('id', $row['id'])->update([
+                'video' => '',
+                'content' => DB::raw("IF(content LIKE '%[视频已清理]%', content, CONCAT(content, '[视频已清理]'))"),
+            ]);
+            $result['deleted']++;
+            $result['freed_bytes'] += $row['size'];
+        }
+
+        $result['freed_mb'] = round($result['freed_bytes'] / 1048576, 2);
+        $result['usage'] = $this->usageStats();
+
+        return $this->ok($result);
+    }
+
+    private function usageStats(): array
+    {
+        $config = $this->videoConfig();
+        $count = 0;
+        $totalBytes = 0;
+        $maxSize = 0;
+        $oldestAt = '';
+        $cleaned = 0;
+
+        foreach (['social_messages', 'social_pm_messages'] as $table) {
+            $count += DB::table($table)->where('video', '<>', '')->count();
+            $totalBytes += (int) DB::table($table)->where('video', '<>', '')->sum('video_size');
+            $maxSize = max($maxSize, (int) DB::table($table)->where('video', '<>', '')->max('video_size'));
+
+            $oldest = DB::table($table)->where('video', '<>', '')->orderBy('created_at')->orderBy('id')->value('created_at');
+            if ($oldest && ($oldestAt === '' || (string) $oldest < $oldestAt)) {
+                $oldestAt = (string) $oldest;
+            }
+
+            $cleaned += DB::table($table)
+                ->where(function ($q) {
+                    $q->whereNull('video')->orWhere('video', '');
+                })
+                ->where('content', 'like', '%[视频已清理]%')
+                ->count();
+        }
+
+        return [
+            'count' => $count,
+            'total_bytes' => $totalBytes,
+            'total_mb' => round($totalBytes / 1048576, 2),
+            'max_size' => $maxSize,
+            'max_mb' => round($maxSize / 1048576, 2),
+            'oldest_at' => $oldestAt,
+            'cleaned_count' => $cleaned,
+            'config' => $config,
+            'server_upload_max_mb' => 0,
+        ];
+    }
+
+    private function videoConfig(): array
+    {
+        $data = Setting::getJson('video_config');
+        $config = array_merge([
+            'enabled' => 1,
+            'max_mb' => 100,
+            'total_limit_mb' => 600,
+            'keep_days' => 0,
+            'auto_clean' => 1,
+        ], $data);
+
+        return [
+            'enabled' => (int) $config['enabled'] ? 1 : 0,
+            'max_mb' => max(1, min(500, (int) $config['max_mb'])),
+            'total_limit_mb' => max(100, min(100000, (int) $config['total_limit_mb'])),
+            'keep_days' => max(0, min(3650, (int) $config['keep_days'])),
+            'auto_clean' => (int) $config['auto_clean'] ? 1 : 0,
+        ];
+    }
 }

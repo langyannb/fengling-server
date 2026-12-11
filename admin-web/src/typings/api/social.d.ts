@@ -36,6 +36,24 @@ declare namespace Api {
       all_muted: boolean;
     }
 
+    interface GroupMember {
+      id: number;
+      username: string;
+      nickname: string;
+      avatar: string;
+      tags: string[];
+      global_role: string;
+      group_role: string;
+      joined_at: string;
+    }
+
+    interface GroupMemberList {
+      items: GroupMember[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }
+
     interface Message {
       id: number;
       group_id: number;

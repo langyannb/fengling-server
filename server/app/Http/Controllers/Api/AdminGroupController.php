@@ -84,6 +84,98 @@ class AdminGroupController extends Controller
         return $this->ok(true);
     }
 
+    public function members(Request $request, int $id)
+    {
+        if (! DB::table('social_groups')->where('id', $id)->exists()) {
+            return $this->fail('群组不存在', 404);
+        }
+
+        $page = max(1, (int) $request->query('page', 1));
+        $pageSize = min(60, max(1, (int) $request->query('pageSize', 30)));
+
+        $query = DB::table('social_group_members as m')
+            ->join('users as u', 'u.id', '=', 'm.user_id')
+            ->where('m.group_id', $id);
+
+        if ($keyword = trim((string) $request->query('keyword', ''))) {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('u.username', 'like', "%{$keyword}%")
+                    ->orWhere('u.nickname', 'like', "%{$keyword}%");
+            });
+        }
+
+        $total = (clone $query)->count();
+
+        $items = $query
+            ->select([
+                'u.id', 'u.username', 'u.nickname', 'u.avatar', 'u.tags', 'u.role as global_role',
+                'm.role as group_role', 'm.joined_at',
+            ])
+            ->orderByRaw("FIELD(m.role, 'owner', 'admin', 'member')")
+            ->orderBy('m.joined_at')
+            ->orderBy('m.id')
+            ->forPage($page, $pageSize)
+            ->get()
+            ->map(fn ($row) => [
+                'id' => (int) $row->id,
+                'username' => (string) ($row->username ?? ''),
+                'nickname' => (string) (($row->nickname ?? '') !== '' ? $row->nickname : ($row->username ?? '')),
+                'avatar' => (string) ($row->avatar ?? ''),
+                'tags' => $this->tagsArray((string) ($row->tags ?? '')),
+                'global_role' => (string) ($row->global_role ?? 'user'),
+                'group_role' => (string) $row->group_role,
+                'joined_at' => (string) ($row->joined_at ?? ''),
+            ]);
+
+        return $this->ok([
+            'items' => $items,
+            'total' => $total,
+            'page' => $page,
+            'pageSize' => $pageSize,
+        ]);
+    }
+
+    public function removeMember(int $id, int $userId)
+    {
+        if (! DB::table('social_groups')->where('id', $id)->exists()) {
+            return $this->fail('群组不存在', 404);
+        }
+
+        $deleted = DB::table('social_group_members')
+            ->where('group_id', $id)
+            ->where('user_id', $userId)
+            ->delete();
+
+        if (! $deleted) {
+            return $this->fail('成员不存在', 404);
+        }
+
+        return $this->ok([
+            'group_id' => $id,
+            'user_id' => $userId,
+            'removed' => 1,
+            'member_count' => DB::table('social_group_members')->where('group_id', $id)->count(),
+        ]);
+    }
+
+    private function tagsArray(string $raw): array
+    {
+        $out = [];
+
+        foreach (explode(',', $raw) as $tag) {
+            $tag = trim($tag);
+            if ($tag === '' || mb_strlen($tag) > 10 || in_array($tag, $out, true)) {
+                continue;
+            }
+            $out[] = $tag;
+            if (count($out) >= 5) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
     private function format(object $group, ?int $memberCount = null): array
     {
         return [

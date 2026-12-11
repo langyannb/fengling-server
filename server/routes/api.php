@@ -8,14 +8,17 @@ use App\Http\Controllers\Api\AdminCategoryController;
 use App\Http\Controllers\Api\AdminCommentController;
 use App\Http\Controllers\Api\AdminContributorController;
 use App\Http\Controllers\Api\AdminCrashReportController;
+use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminHarmReportController;
 use App\Http\Controllers\Api\AdminGroupController;
 use App\Http\Controllers\Api\AdminGroupMessageController;
 use App\Http\Controllers\Api\AdminLotteryController;
 use App\Http\Controllers\Api\AdminNotificationController;
 use App\Http\Controllers\Api\AdminPanLinkController;
+use App\Http\Controllers\Api\AdminPlayerController;
 use App\Http\Controllers\Api\AdminPmController;
 use App\Http\Controllers\Api\AdminSettingsController;
+use App\Http\Controllers\Api\AdminTagController;
 use App\Http\Controllers\Api\AdminUcController;
 use App\Http\Controllers\Api\AdminVideoMessageController;
 use App\Http\Controllers\Api\AdminNoticeController;
@@ -28,6 +31,7 @@ Route::prefix('admin')->group(function () {
 
     Route::middleware('admin.token')->group(function () {
         Route::get('me', [AdminAuthController::class, 'me']);
+        Route::get('dashboard', [AdminDashboardController::class, 'index']);
 
         Route::get('apps', [AdminAppController::class, 'index']);
         Route::get('apps/{id}', [AdminAppController::class, 'show'])->whereNumber('id');
@@ -69,12 +73,19 @@ Route::prefix('admin')->group(function () {
         Route::get('groups', [AdminGroupController::class, 'index']);
         Route::put('groups/{id}', [AdminGroupController::class, 'update'])->whereNumber('id');
         Route::delete('groups/{id}', [AdminGroupController::class, 'destroy'])->whereNumber('id');
+        Route::get('groups/{id}/members', [AdminGroupController::class, 'members'])->whereNumber('id');
+        Route::delete('groups/{id}/members/{userId}', [AdminGroupController::class, 'removeMember'])
+            ->whereNumber('id')->whereNumber('userId');
 
         Route::get('group-messages', [AdminGroupMessageController::class, 'index']);
+        Route::post('group-messages/clear', [AdminGroupMessageController::class, 'clear']);
         Route::delete('group-messages/{id}', [AdminGroupMessageController::class, 'destroy'])->whereNumber('id');
 
         Route::get('pms', [AdminPmController::class, 'index']);
+        Route::delete('pms/{id}', [AdminPmController::class, 'destroy'])->whereNumber('id');
         Route::get('pms/{id}/messages', [AdminPmController::class, 'messages'])->whereNumber('id');
+        Route::delete('pms/{id}/messages/{messageId}', [AdminPmController::class, 'destroyMessage'])
+            ->whereNumber('id')->whereNumber('messageId');
 
         Route::get('notifications', [AdminNotificationController::class, 'index']);
         Route::post('notifications', [AdminNotificationController::class, 'store']);
@@ -120,9 +131,26 @@ Route::prefix('admin')->group(function () {
         Route::put('video-config', [AdminVideoMessageController::class, 'updateConfig']);
         Route::get('video-messages', [AdminVideoMessageController::class, 'index']);
         Route::delete('video-messages/{source}/{id}', [AdminVideoMessageController::class, 'destroy']);
+        Route::get('video-usage', [AdminVideoMessageController::class, 'usage']);
+        Route::post('video-clean', [AdminVideoMessageController::class, 'clean']);
 
         Route::get('users', [AdminUserController::class, 'index']);
         Route::put('users/{id}', [AdminUserController::class, 'update'])->whereNumber('id');
         Route::delete('users/{id}', [AdminUserController::class, 'destroy'])->whereNumber('id');
+        Route::get('users/{id}/delete-preview', [AdminUserController::class, 'destroyPreview'])->whereNumber('id');
+        Route::put('users/{id}/tags', [AdminUserController::class, 'setTags'])->whereNumber('id');
+        Route::post('users/{id}/mute', [AdminUserController::class, 'mute'])->whereNumber('id');
+        Route::post('users/{id}/unmute', [AdminUserController::class, 'unmute'])->whereNumber('id');
+
+        Route::get('tags', [AdminTagController::class, 'index']);
+        Route::post('tags/presets', [AdminTagController::class, 'store']);
+        Route::delete('tags/presets/{tag}', [AdminTagController::class, 'destroy']);
+
+        Route::get('player/api', [AdminPlayerController::class, 'apiConfig']);
+        Route::put('player/api', [AdminPlayerController::class, 'saveApiConfig']);
+        Route::get('player/report-key', [AdminPlayerController::class, 'reportKey']);
+        Route::put('player/report-key', [AdminPlayerController::class, 'saveReportKey']);
+        Route::post('player/cache', [AdminPlayerController::class, 'cacheSet']);
+        Route::delete('player/cache/{qiuId}', [AdminPlayerController::class, 'cacheDelete']);
     });
 });

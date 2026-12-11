@@ -122,6 +122,63 @@ declare namespace Api {
       max_mb: number;
     }
 
+    interface VideoUsage {
+      count: number;
+      total_bytes: number;
+      total_mb: number;
+      max_size: number;
+      max_mb: number;
+      oldest_at: string;
+      cleaned_count: number;
+      config: {
+        enabled: number;
+        max_mb: number;
+        total_limit_mb: number;
+        keep_days: number;
+        auto_clean: number;
+      };
+      server_upload_max_mb: number;
+    }
+
+    interface VideoCleanResult {
+      deleted: number;
+      freed_bytes: number;
+      freed_mb: number;
+      visited: number;
+      mode: 'over_limit' | 'all';
+      usage: VideoUsage;
+    }
+
+    interface PlayerApiConfig {
+      config: {
+        url?: string;
+        headers?: Record<string, string>;
+      };
+    }
+
+    interface PlayerCacheRow {
+      qiu_id: string;
+      username: string;
+      avatar: string;
+      rank: number;
+      rank_text: string;
+      level: string;
+      max_level: string;
+      record: Record<string, unknown>;
+      updated_at: string;
+    }
+
+    interface DashboardData {
+      apps: { total: number; today: number };
+      users: { total: number; today: number };
+      downloads: number;
+      comments: number;
+      groups: number;
+      crash_reports: number;
+      harm_reports: number;
+      series: { date: string; users: number; apps: number }[];
+    }
+
     interface VideoMessage {
       id: number;
       source: 'group' | 'pm';

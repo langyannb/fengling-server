@@ -3,7 +3,7 @@ import { computed, onActivated, onMounted, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import { NButton, NDataTable, NDrawer, NDrawerContent, NInput, NPagination, NSpace, NSpin } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
-import { fetchGetPmMessages, fetchGetPms } from '@/service/api';
+import { fetchClearPmConversation, fetchDeletePmMessage, fetchGetPmMessages, fetchGetPms } from '@/service/api';
 
 defineOptions({ name: 'ManagePms' });
 
@@ -69,6 +69,52 @@ async function openMessages(row: Api.Social.Pm) {
 
   messages.value = data.items;
   msgTotal.value = data.total;
+}
+
+function clearConversation() {
+  if (!active.value) return;
+
+  window.$dialog?.warning({
+    title: '清空会话',
+    content: `将永久删除该会话全部 ${msgTotal.value} 条消息，会话本身保留为空，此操作不可撤销。`,
+    positiveText: '清空',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { data, error } = await fetchClearPmConversation(active.value!.id);
+
+      if (error || !data) {
+        window.$message?.error('清空失败');
+        return;
+      }
+
+      window.$message?.success(`已删除 ${data.deleted} 条消息`);
+      showMessages.value = false;
+      getData();
+    }
+  });
+}
+
+function deleteMessage(msg: Api.Social.PmMessage) {
+  if (!active.value) return;
+
+  window.$dialog?.warning({
+    title: '删除私聊消息',
+    content: `确定删除这条消息吗？内容：${(msg.content || '[图片]').slice(0, 60)}`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { error } = await fetchDeletePmMessage(active.value!.id, msg.id);
+
+      if (error) {
+        window.$message?.error('删除失败');
+        return;
+      }
+
+      window.$message?.success('已删除');
+      openMessages(active.value!);
+      getData();
+    }
+  });
 }
 
 const columns: DataTableColumns<Api.Social.Pm> = [
@@ -154,13 +200,19 @@ onActivated(getData);
         :title="active ? `${userName(active.user_a)} ↔ ${userName(active.user_b)}` : '聊天记录'"
         closable
       >
-        <div class="mb-12px text-12px op-60">共 {{ msgTotal }} 条，显示最近 {{ messages.length }} 条</div>
+        <div class="mb-12px flex items-center justify-between gap-8px">
+          <span class="text-12px op-60">共 {{ msgTotal }} 条，显示最近 {{ messages.length }} 条</span>
+          <NButton size="small" type="error" ghost @click="clearConversation">清空会话</NButton>
+        </div>
         <NSpin :show="msgLoading">
           <div class="flex flex-col gap-10px">
             <div v-for="msg in messages" :key="msg.id" class="rounded-8px bg-#f7f8fa p-10px dark:bg-#1f1f23">
               <div class="flex items-center justify-between gap-8px text-12px op-60">
                 <span>{{ msg.nickname || msg.username || `#${msg.from_user}` }}</span>
-                <span>{{ msg.created_at.slice(0, 16) }}</span>
+                <span class="flex items-center gap-8px">
+                  {{ msg.created_at.slice(0, 16) }}
+                  <NButton size="tiny" type="error" ghost @click="deleteMessage(msg)">删除</NButton>
+                </span>
               </div>
               <div class="mt-4px whitespace-pre-wrap break-words text-14px">
                 {{ msg.content || (msg.image ? '[图片]' : '[无内容]') }}

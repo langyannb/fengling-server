@@ -46,6 +46,10 @@ declare module 'vue-router' {
     iconFontSize?: number;
     /** Router order */
     order?: number | null;
+    /** Menu group label; routes with the same group are nested under a collapsible group */
+    group?: string | null;
+    /** Menu group icon (iconify) */
+    groupIcon?: string | null;
     /** The outer link of the route */
     href?: string | null;
     /** Whether to hide the route in the menu */

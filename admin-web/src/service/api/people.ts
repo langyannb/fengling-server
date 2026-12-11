@@ -32,5 +32,48 @@ export function fetchUpdateUser(id: number, data: Api.User.Payload) {
 
 /** 删除用户 */
 export function fetchDeleteUser(id: number) {
-  return request<boolean>({ url: `/admin/users/${id}`, method: 'delete' });
+  return request<Api.User.DeletePreview>({ url: `/admin/users/${id}`, method: 'delete' });
+}
+
+export function fetchGetUserDeletePreview(id: number) {
+  return request<Api.User.DeletePreview>({ url: `/admin/users/${id}/delete-preview`, method: 'get' });
+}
+
+export function fetchSetUserTags(id: number, tags: string) {
+  return request<{ user_id: number; tags: string[] }>({
+    url: `/admin/users/${id}/tags`,
+    method: 'put',
+    data: { tags }
+  });
+}
+
+export function fetchMuteUser(id: number, data: Api.User.MutePayload) {
+  return request<{ user_id: number; group_id: number; until_at: string; reason: string }>({
+    url: `/admin/users/${id}/mute`,
+    method: 'post',
+    data
+  });
+}
+
+export function fetchUnmuteUser(id: number, groupId = 0) {
+  return request<{ user_id: number; group_id: number; removed: number }>({
+    url: `/admin/users/${id}/unmute`,
+    method: 'post',
+    data: { group_id: groupId }
+  });
+}
+
+export function fetchGetTagPresets() {
+  return request<Api.User.TagData>({ url: '/admin/tags', method: 'get' });
+}
+
+export function fetchSaveTagPreset(tag: string) {
+  return request<{ presets: string[] }>({ url: '/admin/tags/presets', method: 'post', data: { tag } });
+}
+
+export function fetchDeleteTagPreset(tag: string) {
+  return request<{ presets: string[] }>({
+    url: `/admin/tags/presets/${encodeURIComponent(tag)}`,
+    method: 'delete'
+  });
 }

@@ -4,8 +4,8 @@ import { generatedRoutes } from '../elegant/routes';
 import { transformElegantRoutesToVueRoutes } from '../elegant/transform';
 
 /**
- * 裁剪后只有登录、403/404 和「软件管理」。
- * 软件列表压成一级菜单，避免多出 /manage 父级菜单。
+ * 裁剪后只有登录、403/404 和业务页。
+ * 菜单通过 meta.group 在运行时分组，路由本身仍保持两级结构。
  */
 const appRoutes = [
   {
@@ -14,13 +14,24 @@ const appRoutes = [
     component: 'layout.base',
     children: [
       {
+        name: 'manage_dashboard',
+        path: '/manage/dashboard',
+        component: 'view.manage_dashboard',
+        meta: {
+          title: 'manage_dashboard',
+          i18nKey: 'route.manage_dashboard',
+          icon: 'mdi:view-dashboard-outline'
+        }
+      },
+      {
         name: 'manage_apps',
         path: '/manage/apps',
         component: 'view.manage_apps',
         meta: {
           title: 'manage_apps',
           i18nKey: 'route.manage_apps',
-          icon: 'mdi:apps'
+          icon: 'mdi:apps',
+          group: '内容'
         }
       },
       {
@@ -30,7 +41,8 @@ const appRoutes = [
         meta: {
           title: 'manage_categories',
           i18nKey: 'route.manage_categories',
-          icon: 'mdi:shape-outline'
+          icon: 'mdi:shape-outline',
+          group: '内容'
         }
       },
       {
@@ -40,7 +52,8 @@ const appRoutes = [
         meta: {
           title: 'manage_banners',
           i18nKey: 'route.manage_banners',
-          icon: 'mdi:image-multiple-outline'
+          icon: 'mdi:image-multiple-outline',
+          group: '内容'
         }
       },
       {
@@ -50,7 +63,8 @@ const appRoutes = [
         meta: {
           title: 'manage_version',
           i18nKey: 'route.manage_version',
-          icon: 'mdi:cellphone-arrow-up'
+          icon: 'mdi:cellphone-arrow-up',
+          group: '内容'
         }
       },
       {
@@ -60,7 +74,8 @@ const appRoutes = [
         meta: {
           title: 'manage_notice',
           i18nKey: 'route.manage_notice',
-          icon: 'mdi:bullhorn-outline'
+          icon: 'mdi:bullhorn-outline',
+          group: '内容'
         }
       },
       {
@@ -70,7 +85,8 @@ const appRoutes = [
         meta: {
           title: 'manage_about',
           i18nKey: 'route.manage_about',
-          icon: 'mdi:information-outline'
+          icon: 'mdi:information-outline',
+          group: '内容'
         }
       },
       {
@@ -80,107 +96,8 @@ const appRoutes = [
         meta: {
           title: 'manage_contributors',
           i18nKey: 'route.manage_contributors',
-          icon: 'mdi:account-heart-outline'
-        }
-      },
-      {
-        name: 'manage_users',
-        path: '/manage/users',
-        component: 'view.manage_users',
-        meta: {
-          title: 'manage_users',
-          i18nKey: 'route.manage_users',
-          icon: 'mdi:account-multiple-outline'
-        }
-      },
-      {
-        name: 'manage_groups',
-        path: '/manage/groups',
-        component: 'view.manage_groups',
-        meta: {
-          title: 'manage_groups',
-          i18nKey: 'route.manage_groups',
-          icon: 'mdi:account-group-outline'
-        }
-      },
-      {
-        name: 'manage_messages',
-        path: '/manage/messages',
-        component: 'view.manage_messages',
-        meta: {
-          title: 'manage_messages',
-          i18nKey: 'route.manage_messages',
-          icon: 'mdi:message-text-outline'
-        }
-      },
-      {
-        name: 'manage_pms',
-        path: '/manage/pms',
-        component: 'view.manage_pms',
-        meta: {
-          title: 'manage_pms',
-          i18nKey: 'route.manage_pms',
-          icon: 'mdi:message-lock-outline'
-        }
-      },
-      {
-        name: 'manage_notifications',
-        path: '/manage/notifications',
-        component: 'view.manage_notifications',
-        meta: {
-          title: 'manage_notifications',
-          i18nKey: 'route.manage_notifications',
-          icon: 'mdi:bell-outline'
-        }
-      },
-      {
-        name: 'manage_lottery',
-        path: '/manage/lottery',
-        component: 'view.manage_lottery',
-        meta: {
-          title: 'manage_lottery',
-          i18nKey: 'route.manage_lottery',
-          icon: 'mdi:ticket-confirmation-outline'
-        }
-      },
-      {
-        name: 'manage_crash-reports',
-        path: '/manage/crash-reports',
-        component: 'view.manage_crash-reports',
-        meta: {
-          title: 'manage_crash-reports',
-          i18nKey: 'route.manage_crash-reports',
-          icon: 'mdi:bug-outline'
-        }
-      },
-      {
-        name: 'manage_harm-reports',
-        path: '/manage/harm-reports',
-        component: 'view.manage_harm-reports',
-        meta: {
-          title: 'manage_harm-reports',
-          i18nKey: 'route.manage_harm-reports',
-          icon: 'mdi:shield-alert-outline'
-        }
-      },
-      {
-        name: 'manage_uc',
-        path: '/manage/uc',
-        component: 'view.manage_uc',
-        meta: {
-          title: 'manage_uc',
-          i18nKey: 'route.manage_uc',
-          icon: 'mdi:cloud-outline'
-        }
-      },
-      {
-        name: 'manage_video',
-        path: '/manage/video',
-        component: 'view.manage_video',
-        meta: {
-          title: 'manage_video',
-          i18nKey: 'route.manage_video',
-          icon: 'mdi:video-outline'
+          icon: 'mdi:account-heart-outline',
+          group: '内容'
         }
       },
       {
@@ -190,7 +107,118 @@ const appRoutes = [
         meta: {
           title: 'manage_comments',
           i18nKey: 'route.manage_comments',
-          icon: 'mdi:comment-text-outline'
+          icon: 'mdi:comment-text-outline',
+          group: '内容'
+        }
+      },
+      {
+        name: 'manage_users',
+        path: '/manage/users',
+        component: 'view.manage_users',
+        meta: {
+          title: 'manage_users',
+          i18nKey: 'route.manage_users',
+          icon: 'mdi:account-multiple-outline',
+          group: '用户与社交'
+        }
+      },
+      {
+        name: 'manage_groups',
+        path: '/manage/groups',
+        component: 'view.manage_groups',
+        meta: {
+          title: 'manage_groups',
+          i18nKey: 'route.manage_groups',
+          icon: 'mdi:account-group-outline',
+          group: '用户与社交'
+        }
+      },
+      {
+        name: 'manage_messages',
+        path: '/manage/messages',
+        component: 'view.manage_messages',
+        meta: {
+          title: 'manage_messages',
+          i18nKey: 'route.manage_messages',
+          icon: 'mdi:message-text-outline',
+          group: '用户与社交'
+        }
+      },
+      {
+        name: 'manage_pms',
+        path: '/manage/pms',
+        component: 'view.manage_pms',
+        meta: {
+          title: 'manage_pms',
+          i18nKey: 'route.manage_pms',
+          icon: 'mdi:message-lock-outline',
+          group: '用户与社交'
+        }
+      },
+      {
+        name: 'manage_lottery',
+        path: '/manage/lottery',
+        component: 'view.manage_lottery',
+        meta: {
+          title: 'manage_lottery',
+          i18nKey: 'route.manage_lottery',
+          icon: 'mdi:ticket-confirmation-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_notifications',
+        path: '/manage/notifications',
+        component: 'view.manage_notifications',
+        meta: {
+          title: 'manage_notifications',
+          i18nKey: 'route.manage_notifications',
+          icon: 'mdi:bell-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_video',
+        path: '/manage/video',
+        component: 'view.manage_video',
+        meta: {
+          title: 'manage_video',
+          i18nKey: 'route.manage_video',
+          icon: 'mdi:video-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_crash-reports',
+        path: '/manage/crash-reports',
+        component: 'view.manage_crash-reports',
+        meta: {
+          title: 'manage_crash-reports',
+          i18nKey: 'route.manage_crash-reports',
+          icon: 'mdi:bug-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_harm-reports',
+        path: '/manage/harm-reports',
+        component: 'view.manage_harm-reports',
+        meta: {
+          title: 'manage_harm-reports',
+          i18nKey: 'route.manage_harm-reports',
+          icon: 'mdi:shield-alert-outline',
+          group: '运营'
+        }
+      },
+      {
+        name: 'manage_uc',
+        path: '/manage/uc',
+        component: 'view.manage_uc',
+        meta: {
+          title: 'manage_uc',
+          i18nKey: 'route.manage_uc',
+          icon: 'mdi:cloud-outline',
+          group: '运营'
         }
       },
       {
@@ -200,7 +228,8 @@ const appRoutes = [
         meta: {
           title: 'manage_settings',
           i18nKey: 'route.manage_settings',
-          icon: 'mdi:cog-outline'
+          icon: 'mdi:cog-outline',
+          group: '系统'
         }
       },
       {

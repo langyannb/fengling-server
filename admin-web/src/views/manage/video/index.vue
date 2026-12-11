@@ -2,7 +2,7 @@
 import { onActivated, onMounted, ref } from 'vue';
 import { NButton, NDataTable, NInput, NPagination, NSelect, NSpace, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
-import { fetchDeleteVideoMessage, fetchGetVideoConfig, fetchGetVideoMessages, fetchUpdateVideoConfig } from '@/service/api';
+import { fetchCleanVideo, fetchDeleteVideoMessage, fetchGetVideoConfig, fetchGetVideoMessages, fetchGetVideoUsage, fetchUpdateVideoConfig } from '@/service/api';
 
 defineOptions({ name: 'ManageVideoMessages' });
 
@@ -16,6 +16,42 @@ const source = ref<'' | 'group' | 'pm'>('');
 const configLoading = ref(false);
 const configSaving = ref(false);
 const config = ref<Api.Misc.VideoConfig>({ enabled: false, max_mb: 100 });
+const usage = ref<Api.Misc.VideoUsage | null>(null);
+const usageLoading = ref(false);
+
+async function loadUsage() {
+  usageLoading.value = true;
+  const { data, error } = await fetchGetVideoUsage();
+  usageLoading.value = false;
+
+  if (!error && data) usage.value = data;
+}
+
+function cleanVideos(mode: 'over_limit' | 'all') {
+  const text =
+    mode === 'all'
+      ? `将清空全部 ${usage.value?.count ?? 0} 条视频（消息保留，只清视频内容），此操作不可撤销。`
+      : `将按总容量上限和保留天数清理最旧的视频，当前共 ${usage.value?.count ?? 0} 条 / ${usage.value?.total_mb ?? 0} MB。`;
+
+  window.$dialog?.warning({
+    title: mode === 'all' ? '清空全部视频' : '清理超限视频',
+    content: text,
+    positiveText: '清理',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { data, error } = await fetchCleanVideo(mode);
+
+      if (error || !data) {
+        window.$message?.error('清理失败');
+        return;
+      }
+
+      window.$message?.success(`已清理 ${data.deleted} 条，释放 ${data.freed_mb} MB`);
+      usage.value = data.usage;
+      getData();
+    }
+  });
+}
 
 async function loadConfig() {
   configLoading.value = true;
@@ -99,6 +135,7 @@ function handleDelete(row: Api.Misc.VideoMessage) {
 
       window.$message?.success('已删除');
       getData();
+      loadUsage();
     }
   });
 }
@@ -140,6 +177,7 @@ const columns: DataTableColumns<Api.Misc.VideoMessage> = [
 
 onMounted(() => {
   loadConfig();
+  loadUsage();
   getData();
 });
 onActivated(getData);
@@ -160,6 +198,22 @@ onActivated(getData);
             <span class="op-60">MB</span>
           </NSpace>
           <NButton type="primary" :loading="configSaving" @click="saveConfig">保存配置</NButton>
+        </NSpace>
+      </NSpin>
+
+      <NDivider />
+      <NSpin :show="usageLoading">
+        <div class="mb-8px flex flex-wrap gap-16px text-13px">
+          <span>视频条数：{{ usage?.count ?? 0 }}</span>
+          <span>占用：{{ usage?.total_mb ?? 0 }} MB</span>
+          <span>最大单条：{{ usage?.max_mb ?? 0 }} MB</span>
+          <span>已清理：{{ usage?.cleaned_count ?? 0 }}</span>
+          <span>最旧：{{ usage?.oldest_at ? usage.oldest_at.slice(0, 16) : '—' }}</span>
+        </div>
+        <NSpace>
+          <NButton size="small" type="warning" ghost @click="cleanVideos('over_limit')">清理超限/过期</NButton>
+          <NButton size="small" type="error" ghost @click="cleanVideos('all')">清空全部视频</NButton>
+          <NButton size="small" @click="loadUsage">刷新用量</NButton>
         </NSpace>
       </NSpin>
     </NCard>

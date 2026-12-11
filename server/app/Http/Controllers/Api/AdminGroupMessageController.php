@@ -57,4 +57,26 @@ class AdminGroupMessageController extends Controller
 
         return $this->ok(true);
     }
+
+    public function clear(Request $request)
+    {
+        $data = $request->validate([
+            'group_id' => ['required', 'integer', 'exists:social_groups,id'],
+            'keyword' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $query = DB::table('social_messages')->where('group_id', $data['group_id']);
+
+        if ($keyword = trim((string) ($data['keyword'] ?? ''))) {
+            $query->where('content', 'like', "%{$keyword}%");
+        }
+
+        $deleted = $query->count();
+
+        if ($deleted > 0) {
+            $query->delete();
+        }
+
+        return $this->ok(['deleted' => $deleted]);
+    }
 }

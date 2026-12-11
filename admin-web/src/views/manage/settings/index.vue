@@ -2,6 +2,14 @@
 import { computed, onMounted, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import { fetchGetSettings, fetchSendTestMail, fetchUpdateSettings } from '@/service/api';
+import {
+  fetchDeletePlayerCache,
+  fetchGetPlayerApi,
+  fetchGetPlayerReportKey,
+  fetchSavePlayerApi,
+  fetchSetPlayerCache,
+  fetchSetPlayerReportKey
+} from '@/service/api';
 
 defineOptions({ name: 'ManageSettings' });
 
@@ -70,6 +78,14 @@ const testTo = ref('');
 const testing = ref(false);
 const testResult = ref('');
 
+const playerApiUrl = ref('');
+const playerHeaders = ref('{}');
+const playerReportKey = ref('');
+const playerSaving = ref(false);
+const cacheSaving = ref(false);
+const cacheForm = ref({ qiu_id: '', username: '', rank_text: '', level: '', max_level: '', rank: 0 });
+const cacheMessage = ref('');
+
 const gridCols = computed(() => (isMobile.value ? 1 : 2));
 
 const secureOptions = [
@@ -128,7 +144,100 @@ async function handleTestMail() {
   window.$message?.success('测试邮件已发送');
 }
 
+async function loadPlayer() {
+  const [{ data: api }, { data: key }] = await Promise.all([fetchGetPlayerApi(), fetchGetPlayerReportKey()]);
+
+  if (api?.config) {
+    playerApiUrl.value = api.config.url || '';
+    playerHeaders.value = JSON.stringify(api.config.headers || {}, null, 2);
+  }
+
+  if (key) playerReportKey.value = key.key;
+}
+
+async function savePlayerApi() {
+  let headers: Record<string, string>;
+
+  try {
+    headers = JSON.parse(playerHeaders.value || '{}');
+  } catch {
+    window.$message?.error('Headers 不是合法 JSON');
+    return;
+  }
+
+  playerSaving.value = true;
+  const { error } = await fetchSavePlayerApi({ url: playerApiUrl.value.trim(), headers });
+  playerSaving.value = false;
+
+  if (error) {
+    window.$message?.error('保存失败');
+    return;
+  }
+
+  window.$message?.success('播放器上游已保存');
+}
+
+async function savePlayerKey() {
+  playerSaving.value = true;
+  const { data, error } = await fetchSetPlayerReportKey(playerReportKey.value.trim());
+  playerSaving.value = false;
+
+  if (error || !data) {
+    window.$message?.error('密钥至少 16 位');
+    return;
+  }
+
+  window.$message?.success('上报密钥已保存');
+}
+
+async function savePlayerCache() {
+  if (!cacheForm.value.qiu_id.trim()) {
+    window.$message?.error('请填写球球号');
+    return;
+  }
+
+  cacheSaving.value = true;
+  const { data, error } = await fetchSetPlayerCache({ ...cacheForm.value });
+  cacheSaving.value = false;
+
+  if (error || !data) {
+    window.$message?.error('写入失败');
+    return;
+  }
+
+  cacheMessage.value = `已写入 ${data.qiu_id}，更新时间 ${data.updated_at}`;
+  window.$message?.success('已写入缓存');
+}
+
+async function deletePlayerCache() {
+  const qiuId = cacheForm.value.qiu_id.trim();
+
+  if (!qiuId) {
+    window.$message?.error('请填写球球号');
+    return;
+  }
+
+  window.$dialog?.warning({
+    title: '删除玩家缓存',
+    content: `确定删除球球号「${qiuId}」的缓存吗？`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const { data, error } = await fetchDeletePlayerCache(qiuId);
+
+      if (error || !data) {
+        window.$message?.error('删除失败');
+        return;
+      }
+
+      cacheMessage.value = `已删除 ${data.deleted} 条`;
+      window.$message?.success('已删除');
+    }
+  });
+}
+
 onMounted(load);
+onMounted(loadPlayer);
 </script>
 
 <template>
@@ -441,6 +550,71 @@ onMounted(load);
               <NFormItem label="简介">
                 <NInput v-model:value="form.links.intro" type="textarea" :rows="3" maxlength="500" />
               </NFormItem>
+            </NForm>
+          </NTabPane>
+
+          <NTabPane name="player" tab="播放器">
+            <NForm label-placement="top" class="max-w-760px">
+              <NFormItem label="查询上游 URL">
+                <NInput v-model:value="playerApiUrl" placeholder="https://... （留空则用本地缓存）" />
+              </NFormItem>
+              <NFormItem label="请求 Headers（JSON）">
+                <NInput v-model:value="playerHeaders" type="textarea" :rows="4" class="font-mono" />
+              </NFormItem>
+              <NSpace class="mb-16px">
+                <NButton type="primary" :loading="playerSaving" @click="savePlayerApi">保存上游</NButton>
+              </NSpace>
+
+              <NDivider />
+
+              <NFormItem label="客户端上报密钥（X-Report-Key）">
+                <NInput v-model:value="playerReportKey" placeholder="至少 16 位" />
+              </NFormItem>
+              <NSpace class="mb-16px">
+                <NButton type="primary" :loading="playerSaving" @click="savePlayerKey">保存密钥</NButton>
+                <NButton @click="loadPlayer">刷新</NButton>
+              </NSpace>
+
+              <NDivider />
+
+              <div class="mb-8px text-13px font-medium">手动写入玩家缓存</div>
+              <NGrid :cols="gridCols" :x-gap="16">
+                <NGridItem>
+                  <NFormItem label="球球号">
+                    <NInput v-model:value="cacheForm.qiu_id" placeholder="必填" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="用户名">
+                    <NInput v-model:value="cacheForm.username" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="UID">
+                    <NInput v-model:value="cacheForm.rank_text" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="排名">
+                    <NInputNumber v-model:value="cacheForm.rank" class="w-full" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="段位">
+                    <NInput v-model:value="cacheForm.level" />
+                  </NFormItem>
+                </NGridItem>
+                <NGridItem>
+                  <NFormItem label="最高段位">
+                    <NInput v-model:value="cacheForm.max_level" />
+                  </NFormItem>
+                </NGridItem>
+              </NGrid>
+              <NSpace>
+                <NButton type="primary" :loading="cacheSaving" @click="savePlayerCache">写入缓存</NButton>
+                <NButton type="error" ghost @click="deletePlayerCache">删除缓存</NButton>
+              </NSpace>
+              <div v-if="cacheMessage" class="mt-8px text-12px op-60">{{ cacheMessage }}</div>
             </NForm>
           </NTabPane>
         </NTabs>
