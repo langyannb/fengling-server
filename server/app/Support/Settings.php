@@ -237,7 +237,41 @@ class Settings
                 'video_keep_days' => $all['upload']['video_keep_days'],
             ],
             'links' => $all['links'],
+            'notice' => self::notice(),
         ];
+    }
+
+    /** 公告配置：沿用旧 JSON 键 notice，content 对外统一输出纯文本 */
+    public static function notice(): array
+    {
+        $row = DB::table('settings')->where('key', 'notice')->value('value');
+        $data = json_decode((string) $row, true);
+        $data = is_array($data) ? $data : [];
+
+        return [
+            'content' => self::toPlainText((string) ($data['content'] ?? '')),
+            'mode' => (string) ($data['mode'] ?? 'every'),
+            'enabled' => (bool) ($data['enabled'] ?? false),
+        ];
+    }
+
+    /** HTML 转纯文本：块级标签转换行，解码实体，压缩连续空行 */
+    public static function toPlainText(string $html): string
+    {
+        if (str_contains($html, '<')) {
+            $html = preg_replace('/<(script|style)\b[^>]*>.*?<\/\1>/is', '', $html) ?? $html;
+            $html = preg_replace('/<br\s*\/?>/i', "\n", $html) ?? $html;
+            $html = preg_replace('/<\/(p|div|h[1-6]|li|tr|section|article|blockquote)>/i', "\n", $html) ?? $html;
+            $html = preg_replace('/<li[^>]*>/i', '• ', $html) ?? $html;
+            $html = strip_tags($html);
+        }
+
+        $text = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $lines = array_map(fn ($line) => rtrim($line), explode("\n", $text));
+        $text = implode("\n", $lines);
+
+        return trim(preg_replace('/\n{3,}/', "\n\n", $text) ?? $text);
     }
 
     private static function legacyValue(array $legacy, string $group, string $field): ?string

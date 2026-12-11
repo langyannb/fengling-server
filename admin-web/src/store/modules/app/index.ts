@@ -28,8 +28,8 @@ export const useAppStore = defineStore(SetupStoreId.App, () => {
     toggle: toggleMixSiderFixed
   } = useBoolean(localStg.get('mixSiderFixed') === 'Y');
 
-  /** Is mobile layout */
-  const isMobile = breakpoints.smaller('sm');
+  /** Is mobile layout: 手机/窄屏一律用完整菜单抽屉，避免出现半截图标栏 */
+  const isMobile = breakpoints.smaller('lg');
 
   /**
    * Reload page
@@ -95,7 +95,8 @@ export const useAppStore = defineStore(SetupStoreId.App, () => {
           });
 
           themeStore.setThemeLayout('vertical');
-          setSiderCollapse(true);
+          // 默认展开抽屉，打开后台就能看到完整菜单文字
+          setSiderCollapse(false);
         } else {
           // when is not mobile, recover the backup theme setting
           const backup = localStg.get('backupThemeSettingBeforeIsMobile');
