@@ -60,6 +60,7 @@ declare namespace Api {
 
     interface Payment {
       enabled: boolean;
+      mode: 'api' | 'submit';
       pid: string;
       key: string;
       gateway: string;

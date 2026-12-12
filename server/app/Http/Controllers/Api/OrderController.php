@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Epay;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class OrderController extends Controller
 {
@@ -96,14 +97,52 @@ class OrderController extends Controller
         ]);
 
         $order = DB::table('orders')->where('id', $id)->first();
-        $params = Epay::submitParams($order, $productName, $data['pay_type']);
+        $mode = $config['mode'] === 'submit' ? 'submit' : 'api';
+        $qr = '';
+        $payUrl = '';
+        $params = [];
+
+        if ($mode === 'api') {
+            $apiParams = Epay::apiParams($order, $productName, $data['pay_type'], (string) $request->ip());
+            $response = Http::asForm()->timeout(15)->post(Epay::apiUrl(), $apiParams);
+
+            if (! $response->successful()) {
+                return $this->fail('支付网关请求失败');
+            }
+
+            $json = $response->json();
+
+            if (! is_array($json) || (int) ($json['code'] ?? 0) !== 1) {
+                return $this->fail((string) ($json['msg'] ?? '支付网关返回失败'));
+            }
+
+            $qr = (string) ($json['qrcode'] ?? '');
+            $payUrl = (string) ($json['payurl'] ?? '');
+            if ($payUrl === '') {
+                $payUrl = (string) ($json['urlscheme'] ?? '');
+            }
+
+            if ($qr === '' && $payUrl === '') {
+                return $this->fail('支付网关未返回二维码或跳转地址');
+            }
+        } else {
+            $params = Epay::submitParams($order, $productName, $data['pay_type']);
+            $payUrl = (string) $config['gateway'];
+        }
+
+        DB::table('orders')->where('id', $id)->update([
+            'pay_qr' => $qr,
+            'pay_url' => $payUrl,
+        ]);
 
         return $this->ok([
             'order_no' => $orderNo,
             'money' => number_format($moneyCents / 100, 2, '.', ''),
             'points' => $points,
-            'pay_url' => $config['gateway'],
-            'method' => 'POST',
+            'mode' => $mode,
+            'qr' => $qr,
+            'pay_url' => $payUrl,
+            'method' => $mode === 'submit' ? 'POST' : 'QR',
             'params' => $params,
         ]);
     }
@@ -148,6 +187,8 @@ class OrderController extends Controller
             'order_no' => (string) $order->order_no,
             'product_id' => (int) $order->product_id,
             'product_name' => (string) ($order->product_name ?? ''),
+            'qr' => (string) ($order->pay_qr ?? ''),
+            'pay_url' => (string) ($order->pay_url ?? ''),
             'points' => (int) $order->points,
             'money' => number_format($order->money_cents / 100, 2, '.', ''),
             'pay_type' => (string) $order->pay_type,

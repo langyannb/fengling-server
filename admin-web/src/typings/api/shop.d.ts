@@ -38,6 +38,8 @@ declare namespace Api {
       points: number;
       money: string;
       money_cents: number;
+      qr: string;
+      pay_url: string;
       pay_type: string;
       status: OrderStatus;
       trade_no: string;

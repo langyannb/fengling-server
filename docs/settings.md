@@ -73,6 +73,7 @@
 | key | 默认 | 含义 | 公开 |
 |---|---|---|---|
 | payment.enabled | 0 | 启用支付 | 是 |
+| payment.mode | api | api=mapi.php 二维码；submit=表单跳转 | 是 |
 | payment.pid | 10001 | 商户 PID | 否 |
 | payment.key | 空 | 商户密钥（加密） | 否 |
 | payment.gateway | https://zf.xiao-jie.cn/xpay/epay/submit.php | 网关地址 | 否 |

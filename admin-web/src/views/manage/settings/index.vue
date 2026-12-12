@@ -58,6 +58,7 @@ const form = ref<Api.Settings.Data>({
   },
   payment: {
     enabled: false,
+    mode: 'api',
     pid: '10001',
     key: '',
     gateway: 'https://zf.xiao-jie.cn/xpay/epay/submit.php',
@@ -143,6 +144,11 @@ const invitePolicyOptions = [
 const defaultRoleOptions = [
   { label: '普通用户', value: 'user' },
   { label: '管理员', value: 'admin' }
+];
+
+const payModeOptions = [
+  { label: 'API 支付（返回二维码，App 内渲染）', value: 'api' },
+  { label: '页面跳转支付（submit 表单回退）', value: 'submit' }
 ];
 
 async function load() {
@@ -576,6 +582,9 @@ onMounted(loadPlayer);
             <NForm label-placement="top" class="max-w-760px">
               <NFormItem label="启用支付">
                 <NSwitch v-model:value="form.payment.enabled" />
+              </NFormItem>
+              <NFormItem label="支付模式">
+                <NSelect v-model:value="form.payment.mode" :options="payModeOptions" />
               </NFormItem>
               <NGrid :cols="gridCols" :x-gap="16">
                 <NGridItem>

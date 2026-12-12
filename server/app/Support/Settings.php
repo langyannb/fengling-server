@@ -73,6 +73,7 @@ class Settings
         ],
         'payment' => [
             'enabled' => ['bool', false],
+            'mode' => ['string', 'api'],
             'pid' => ['string', '10001'],
             'key' => ['secret', ''],
             'gateway' => ['string', 'https://zf.xiao-jie.cn/xpay/epay/submit.php'],
@@ -320,6 +321,7 @@ class Settings
             ],
             'payment' => [
                 'enabled' => $all['payment']['enabled'],
+                'mode' => $all['payment']['mode'],
                 'methods' => $all['payment']['methods'],
                 'allow_custom_amount' => $all['payment']['allow_custom_amount'],
                 'min_amount_cents' => $all['payment']['min_amount_cents'],

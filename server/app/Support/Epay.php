@@ -8,6 +8,7 @@ class Epay
     {
         return [
             'enabled' => (bool) Settings::get('payment.enabled', false),
+            'mode' => (string) Settings::get('payment.mode', 'api'),
             'pid' => (string) Settings::get('payment.pid', '10001'),
             'gateway' => (string) Settings::get('payment.gateway', 'https://zf.xiao-jie.cn/xpay/epay/submit.php'),
             'methods' => array_values(array_filter(array_map('trim', explode(',', (string) Settings::get('payment.methods', 'alipay,wxpay'))))),
@@ -62,5 +63,35 @@ class Epay
         $params['sign'] = self::sign($params, $config['key']);
 
         return $params;
+    }
+
+    /** API 支付（mapi.php）请求参数 */
+    public static function apiParams(object $order, string $productName, string $payType, string $clientIp): array
+    {
+        $config = self::config();
+        $params = [
+            'pid' => $config['pid'],
+            'type' => $payType,
+            'out_trade_no' => (string) $order->order_no,
+            'notify_url' => $config['notify_url'],
+            'return_url' => $config['return_url'],
+            'name' => $productName,
+            'money' => number_format($order->money_cents / 100, 2, '.', ''),
+            'clientip' => $clientIp,
+            'device' => 'mobile',
+            'sign_type' => 'MD5',
+        ];
+        $params['sign'] = self::sign($params, $config['key']);
+
+        return $params;
+    }
+
+    public static function apiUrl(): string
+    {
+        $gateway = self::config()['gateway'];
+
+        return str_contains($gateway, 'submit.php')
+            ? str_replace('submit.php', 'mapi.php', $gateway)
+            : rtrim($gateway, '/').'/mapi.php';
     }
 }

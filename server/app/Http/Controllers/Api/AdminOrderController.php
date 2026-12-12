@@ -135,6 +135,8 @@ class AdminOrderController extends Controller
             'pay_type' => (string) $row->pay_type,
             'status' => (string) $row->status,
             'trade_no' => (string) ($row->trade_no ?? ''),
+            'qr' => (string) ($row->pay_qr ?? ''),
+            'pay_url' => (string) ($row->pay_url ?? ''),
             'paid_at' => (string) ($row->paid_at ?? ''),
             'created_at' => (string) $row->created_at,
         ];
