@@ -38,15 +38,52 @@ $action = $_GET['action'] ?? '';
 
 
 // ============ 雨云对象存储 (S3 兼容) ============
-define("S3_ENDPOINT", "https://cn-nb2.rains3.com");
-define("S3_BUCKET", "fengling");
-define("S3_REGION", "cn-nb2");
-define("S3_ACCESS_KEY", "C415WSHZACFR2FEU0HYT");
-define("S3_SECRET_KEY", "XGAT5v18JI0KRWNXgAmcAVSti9OSxa27BXec77Pi");
-// 图形验证码使用的 TrueType 字体 (找不到时自动退回内置字体)
-if (!defined('CAPTCHA_FONT')) define('CAPTCHA_FONT', '/usr/share/fonts/truetype/lato/Lato-Bold.ttf');
+// 真实配置只放 config.php (已 gitignore), 仓库内不保存任何密钥。
+// 缺失时兜底为空串而不是 fatal: 启动记一条 error_log, 上传接口由 s3_require_config() 明确报错。
+if (!defined('S3_ENDPOINT'))   define('S3_ENDPOINT', '');
+if (!defined('S3_BUCKET'))     define('S3_BUCKET', '');
+if (!defined('S3_REGION'))     define('S3_REGION', '');
+if (!defined('S3_ACCESS_KEY')) define('S3_ACCESS_KEY', '');
+if (!defined('S3_SECRET_KEY')) define('S3_SECRET_KEY', '');
+if (!defined('S3_PUBLIC_URL')) define('S3_PUBLIC_URL', ''); // 公共读地址
 
-define('S3_PUBLIC_URL', 'https://fengling.cn-nb2.rains3.com'); // 公共读地址
+/** S3 配置缺失项 (空数组 = 配置完整) */
+function s3_missing_config(): array {
+    $miss = [];
+    foreach (['S3_ENDPOINT', 'S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_PUBLIC_URL'] as $k) {
+        if (trim((string)constant($k)) === '') $miss[] = $k;
+    }
+    return $miss;
+}
+
+/** 上传入口的配置守卫: 缺配置时明确报错, 不让上传静默失败或写坏数据 */
+function s3_require_config(): void {
+    $miss = s3_missing_config();
+    if ($miss) json_error('对象存储未配置 (' . implode(', ', $miss) . '), 请联系管理员补齐 config.php', 500);
+}
+
+$__s3miss = s3_missing_config();
+if ($__s3miss) error_log('[s3] 配置缺失: ' . implode(', ', $__s3miss) . ' (请在 config.php 补齐)');
+unset($__s3miss);
+
+// 图形验证码字体: 不同发行版字体路径不同, 逐个探测; 全都没有时退回 GD 内置字体
+if (!defined('CAPTCHA_FONT')) {
+    $__font = '';
+    foreach ([
+        '/usr/share/fonts/truetype/lato/Lato-Bold.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
+        '/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
+    ] as $__cand) {
+        if (is_file($__cand)) { $__font = $__cand; break; }
+    }
+    define('CAPTCHA_FONT', $__font);
+    unset($__cand);
+}
+unset($__font);
 
 /** HMAC-SHA256 辅助 */
 function s3_hmac(string $key, string $msg): string {
@@ -179,6 +216,48 @@ function compress_image(string $data, string $ext, int $maxWidth = 1600, int $qu
     return $out ?: $data;
 }
 
+// 上传类接口先确认 S3 配置齐全: 缺失时返回明确错误, 而不是把坏数据写进去
+if (in_array($action, ['user_avatar', 'social_image_upload', 'social_video_upload', 'upload', 'upload_apk', 'uc_import'], true)) {
+    s3_require_config();
+}
+
+/** 可分发 ABI 白名单, 与客户端选包逻辑和 OpenAPI 枚举一致 */
+const VERSION_APK_ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
+
+/**
+ * 校验并规范化 version_update 的 apks 入参。
+ * null = 未提交，不写该字段；空数组也按未提交处理，避免 `version` 回空数组。
+ */
+function normalize_apks($raw): ?array {
+    if ($raw === null || $raw === '') return null;
+    if (is_string($raw)) {
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) json_error('安装包列表格式不正确');
+        $raw = $decoded;
+    }
+    if (!is_array($raw)) json_error('安装包列表格式不正确');
+    $out = [];
+    foreach (array_values($raw) as $item) {
+        if (!is_array($item)) json_error('安装包格式不正确');
+        $abi = trim((string)($item['abi'] ?? ''));
+        if (!in_array($abi, VERSION_APK_ABIS, true)) json_error('安装包架构不合法');
+        $url = trim((string)($item['url'] ?? ''));
+        if (!preg_match('#^https?://#i', $url)) json_error('安装包地址格式不正确');
+        $size = $item['size'] ?? null;
+        if (!is_numeric($size) || (float)$size <= 0 || (float)$size != (int)$size) {
+            json_error('安装包大小不合法');
+        }
+        $sha = trim((string)($item['sha256'] ?? ''));
+        if ($sha !== '' && !preg_match('/^[a-f0-9]{64}$/i', $sha)) {
+            json_error('安装包 sha256 格式不正确');
+        }
+        $apk = ['abi' => $abi, 'url' => $url, 'size' => (int)$size];
+        if ($sha !== '') $apk['sha256'] = strtolower($sha);
+        $out[] = $apk;
+    }
+    return $out ?: null;
+}
+
 try {
     switch ($action) {
         // ============ 认证 ============
@@ -187,12 +266,16 @@ try {
             $username = trim(param('username', ''));
             $password = param('password', '');
             if (!$username || !$password) json_error('用户名和密码不能为空');
+            $lockMax = cfg_int('security.login_max_attempts', 0);
+            if ($lockMax > 0) login_guard_check($username);
             $stmt = db()->prepare("SELECT * FROM users WHERE username = ? OR (email <> '' AND email = ?)");
             $stmt->execute([$username, $username]);
             $user = $stmt->fetch();
             if (!$user || !password_verify($password, $user['password'])) {
+                if ($lockMax > 0) login_guard_fail($username, $lockMax);
                 json_error('用户名或密码错误');
             }
+            if ($lockMax > 0) login_guard_clear($username);
             if ((int)$user['is_active'] !== 1) json_error('账号已被封禁, 请联系管理员', 403);
             $token = make_token();
             // 多会话: 每个登录会话独立 token, 不覆盖 users.token (多设备登录互不顶掉)
@@ -205,11 +288,11 @@ try {
             ]);
 
         // ============ 邮箱验证码 ============
-        // 限流: 同邮箱同用途 60 秒 1 条 / 同邮箱每天 10 条 / 同 IP 每小时 20 条
+        // 限流: 同邮箱同用途 60 秒 1 条 / 同邮箱每天 10 条 / 同 IP 每小时 20 条 (后台可调)
         case 'send_code':
             $email   = trim((string)param('email', ''));
             $purpose = param('purpose', 'register') === 'reset' ? 'reset' : 'register';
-            if (!captcha_check((string)param('captcha_token', ''), (string)param('captcha_code', ''))) {
+            if (captcha_required() && !captcha_check((string)param('captcha_token', ''), (string)param('captcha_code', ''))) {
                 json_error('图形验证码错误或已过期');
             }
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
@@ -218,19 +301,24 @@ try {
             $exists = (bool)$st->fetch();
             if ($purpose === 'register' && $exists) json_error('该邮箱已被注册');
             if ($purpose === 'reset' && !$exists) json_error('该邮箱尚未注册');
+            $cdSeconds = cfg_int('security.send_code_interval', 60);
             $st = db()->prepare('SELECT created_at FROM email_codes WHERE email = ? AND purpose = ? ORDER BY id DESC LIMIT 1');
             $st->execute([$email, $purpose]);
             $last = $st->fetchColumn();
-            if ($last && time() - strtotime($last) < 60) json_error('发送太频繁, 请 60 秒后再试');
+            if ($cdSeconds > 0 && $last && time() - strtotime($last) < $cdSeconds) {
+                json_error('发送太频繁, 请 ' . $cdSeconds . ' 秒后再试');
+            }
+            $daily = cfg_int('security.send_code_daily', 10);
             $st = db()->prepare('SELECT COUNT(*) FROM email_codes WHERE email = ? AND purpose = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)');
             $st->execute([$email, $purpose]);
-            if ((int)$st->fetchColumn() >= 10) json_error('今日发送次数已达上限');
+            if ($daily > 0 && (int)$st->fetchColumn() >= $daily) json_error('今日发送次数已达上限');
             $ip = client_ip();
+            $ipHourly = cfg_int('security.send_code_ip_hourly', 20);
             $st = db()->prepare('SELECT COUNT(*) FROM email_codes WHERE ip = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)');
             $st->execute([$ip]);
-            if ((int)$st->fetchColumn() >= 20) json_error('操作过于频繁, 请稍后再试');
+            if ($ipHourly > 0 && (int)$st->fetchColumn() >= $ipHourly) json_error('操作过于频繁, 请稍后再试');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))')
+            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ' . max(1, min(60, cfg_int('security.email_code_ttl_minutes', 5))) . ' MINUTE))')
                 ->execute([$email, $code, $purpose, $ip]);
             if (!Mailer::sendCode($email, $code, $purpose)) {
                 error_log('[send_code] 邮件发送失败: ' . $email);
@@ -240,38 +328,72 @@ try {
 
         // ============ 注册 ============
         case 'register':
+            if (!cfg_bool('register.enabled', true)) json_error('注册暂未开放', 403);
             $username = trim((string)param('username', ''));
             $password = (string)param('password', '');
             $nickname = trim((string)param('nickname', ''));
             $email    = trim((string)param('email', ''));
             $code     = trim((string)param('code', ''));
-            if (!preg_match('/^[A-Za-z0-9_]{3,20}$/', $username)) json_error('用户名只能包含字母数字下划线(3-20位)');
-            if (strlen($password) < 6) json_error('密码至少 6 位');
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
+            $inviteCode = strtoupper(trim((string)param('invite_code', '')));
+            $invitePolicy = setting_get('register.invite_policy', 'optional');
+            if ($invitePolicy === 'none') {
+                $inviteCode = '';
+            } elseif ($invitePolicy === 'required' && $inviteCode === '') {
+                json_error('邀请码必填');
+            }
+            $requireEmail = cfg_bool('register.require_email', true);
+            $inviter = null;
+            $ip = client_ip();
+            if ($inviteCode !== '') {
+                $st = db()->prepare('SELECT * FROM users WHERE invite_code = ? AND is_active = 1');
+                $st->execute([$inviteCode]);
+                $inviter = $st->fetch();
+                if (!$inviter) json_error('邀请码不存在');
+                $limitError = invite_limit_error((int)$inviter['id'], $ip);
+                if ($limitError !== null) json_error($limitError);
+            }
+            $uMin = max(1, min(30, cfg_int('register.username_min', 3)));
+            $uMax = max($uMin, min(50, cfg_int('register.username_max', 20)));
+            $pMin = max(6, min(72, cfg_int('register.password_min', 6)));
+            $nickMax = max(1, min(50, cfg_int('content.nickname_max', 20)));
+            if (!preg_match('/^[A-Za-z0-9_]{' . $uMin . ',' . $uMax . '}$/', $username)) {
+                json_error('用户名只能包含字母数字下划线(' . $uMin . '-' . $uMax . '位)');
+            }
+            if (strlen($password) < $pMin) json_error('密码至少 ' . $pMin . ' 位');
+            if ($requireEmail && !filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
             if ($nickname === '') $nickname = $username;
-            if (mb_strlen($nickname) > 20) json_error('昵称不能超过 20 个字');
+            if (mb_strlen($nickname) > $nickMax) json_error('昵称不能超过 ' . $nickMax . ' 个字');
+            $defaultRole = setting_get('register.default_role', 'user');
+            if (!in_array($defaultRole, ['user', 'admin'], true)) $defaultRole = 'user';
             $st = db()->prepare('SELECT id FROM users WHERE username = ?');
             $st->execute([$username]);
             if ($st->fetch()) json_error('用户名已存在');
-            $st = db()->prepare('SELECT id FROM users WHERE email = ?');
-            $st->execute([$email]);
-            if ($st->fetch()) json_error('该邮箱已被注册');
-            $st = db()->prepare("SELECT id, code, tries FROM email_codes WHERE email = ? AND purpose = 'register' AND used = 0 AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
-            $st->execute([$email]);
-            $row = $st->fetch();
-            if (!$row) json_error('验证码错误或已过期');
-            if ((int)$row['tries'] >= 5) json_error('验证码错误次数过多, 请重新获取');
-            if (!hash_equals((string)$row['code'], $code)) {
-                db()->prepare('UPDATE email_codes SET tries = tries + 1 WHERE id = ?')->execute([$row['id']]);
-                json_error('验证码错误或已过期');
+            if ($requireEmail) {
+                $st = db()->prepare('SELECT id FROM users WHERE email = ?');
+                $st->execute([$email]);
+                if ($st->fetch()) json_error('该邮箱已被注册');
+                $st = db()->prepare("SELECT id, code, tries FROM email_codes WHERE email = ? AND purpose = 'register' AND used = 0 AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
+                $st->execute([$email]);
+                $row = $st->fetch();
+                if (!$row) json_error('验证码错误或已过期');
+                if ((int)$row['tries'] >= 5) json_error('验证码错误次数过多, 请重新获取');
+                if (!hash_equals((string)$row['code'], $code)) {
+                    db()->prepare('UPDATE email_codes SET tries = tries + 1 WHERE id = ?')->execute([$row['id']]);
+                    json_error('验证码错误或已过期');
+                }
+                db()->prepare('UPDATE email_codes SET used = 1 WHERE id = ?')->execute([$row['id']]);
             }
-            db()->prepare('UPDATE email_codes SET used = 1 WHERE id = ?')->execute([$row['id']]);
             $emailVal = $email === '' ? null : $email;
             // QQ 邮箱注册: 自动把 QQ 头像作为默认头像 (用户之后可在「我的 - 账号」里改)
             $qqAvatar = qq_avatar_from_email($email);
-            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at) VALUES (?, ?, ?, ?, 1, ?, 'user', NOW())")
-                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $qqAvatar]);
+            $myInviteCode = invite_code_new();
+            $signupQuota = max(0, min(9999, (int)setting_get('points.signup_quota', '1')));
+            db()->prepare("INSERT INTO users (username, password, nickname, email, email_verified, avatar, role, last_login_at, invite_code, lottery_quota) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)")
+                ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nickname, $emailVal, $requireEmail ? 1 : 0, $qqAvatar, $defaultRole, $myInviteCode, $signupQuota]);
             $uid = (int)db()->lastInsertId();
+            if ($inviter) {
+                invite_apply((int)$inviter['id'], $uid, $inviteCode, $ip);
+            }
             $token = make_token();
             // 注册即登录: token 必须落库, 否则返回的 token 是孤儿, 后续鉴权全部 401
             db()->prepare('UPDATE users SET token = ? WHERE id = ?')->execute([$token, $uid]);
@@ -280,7 +402,9 @@ try {
             $st->execute([$uid]);
             $newUser = $st->fetch();
             // 注册成功推送欢迎通知, 让「我的 - 消息」有初始内容
-            notify_push($uid, '欢迎加入风铃分享库', "你好, " . $nickname . "!\n账号已创建成功, 邮箱已验证。\n可到「我的 - 社交」参与群组聊天, 有问题欢迎在群里反馈。", 'system');
+            $welcome = "你好, " . $nickname . "!\n账号已创建成功" . ($requireEmail ? ", 邮箱已验证。" : "。")
+                . "\n可到「我的 - 社交」参与群组聊天, 有问题欢迎在群里反馈。";
+            notify_push($uid, '欢迎加入风铃分享库', $welcome, 'system');
             json_out(['token' => $token, 'user' => user_public($newUser)]);
 
         // ============ 我的账号 (需登录) ============
@@ -294,12 +418,12 @@ try {
             if (has_param('nickname')) {
                 $nickname = trim((string)param('nickname', ''));
                 if ($nickname === '') json_error('昵称不能为空');
-                if (mb_strlen($nickname) > 20) json_error('昵称不能超过 20 个字');
+                if (mb_strlen($nickname) > max(1, cfg_int('content.nickname_max', 20))) json_error('昵称不能超过 ' . max(1, cfg_int('content.nickname_max', 20)) . ' 个字');
                 $fields[] = 'nickname = ?'; $args[] = $nickname;
             }
             if (has_param('bio')) {
                 $bio = trim((string)param('bio', ''));
-                if (mb_strlen($bio) > 100) json_error('简介不能超过 100 个字');
+                if (mb_strlen($bio) > max(1, cfg_int('content.bio_max', 100))) json_error('简介不能超过 ' . max(1, cfg_int('content.bio_max', 100)) . ' 个字');
                 $fields[] = 'bio = ?'; $args[] = $bio;
             }
             if (has_param('avatar')) {
@@ -319,7 +443,8 @@ try {
             $me = current_user_or_401();
             if (empty($_FILES['file'])) json_error('未收到文件');
             $file = $_FILES['file'];
-            if ((int)($file['size'] ?? 0) > 10 * 1024 * 1024) json_error('头像不能超过 10MB');
+            $imgMaxMb = cfg_int('upload.image_max_mb', 10);
+            if ((int)($file['size'] ?? 0) > $imgMaxMb * 1024 * 1024) json_error('头像不能超过 ' . $imgMaxMb . 'MB');
             $raw = @file_get_contents($file['tmp_name']);
             if ($raw === false || $raw === '') json_error('读取文件失败');
             $info = @getimagesizefromstring($raw);
@@ -342,7 +467,7 @@ try {
             $me  = current_user_or_401();
             $old = (string)param('old_password', '');
             $new = (string)param('new_password', '');
-            if (strlen($new) < 6) json_error('密码至少 6 位');
+            if (strlen($new) < max(6, cfg_int('register.password_min', 6))) json_error('密码至少 ' . max(6, cfg_int('register.password_min', 6)) . ' 位');
             if (!password_verify($old, $me['password'])) json_error('原密码不正确');
             db()->prepare('UPDATE users SET password = ? WHERE id = ?')
                 ->execute([password_hash($new, PASSWORD_DEFAULT), $me['id']]);
@@ -398,8 +523,8 @@ try {
             if ($username !== '' && !preg_match('/^[A-Za-z0-9_]{3,20}$/', $username)) json_error('用户名只能包含字母数字下划线(3-20位)');
             if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('邮箱格式不正确');
             if ($nickname === '' && $username !== '') $nickname = $username;
-            if (mb_strlen($nickname) > 20) json_error('昵称不能超过 20 个字');
-            if (mb_strlen($bio) > 100) json_error('简介不能超过 100 个字');
+            if (mb_strlen($nickname) > max(1, cfg_int('content.nickname_max', 20))) json_error('昵称不能超过 ' . max(1, cfg_int('content.nickname_max', 20)) . ' 个字');
+            if (mb_strlen($bio) > max(1, cfg_int('content.bio_max', 100))) json_error('简介不能超过 ' . max(1, cfg_int('content.bio_max', 100)) . ' 个字');
             $st = db()->prepare('SELECT id FROM users WHERE username = ? AND id <> ?');
             $st->execute([$username, $id]);
             if ($st->fetch()) json_error('用户名已存在');
@@ -430,7 +555,7 @@ try {
                 $fields = ['username = ?', 'nickname = ?', 'email = ?', 'role = ?', 'is_active = ?', 'bio = ?'];
                 $args   = [$username, $nickname, $emailVal, $role, $active, $bio];
                 if ($password !== '') {
-                    if (strlen($password) < 6) json_error('密码至少 6 位');
+                    if (strlen($password) < max(6, cfg_int('register.password_min', 6))) json_error('密码至少 ' . max(6, cfg_int('register.password_min', 6)) . ' 位');
                     $fields[] = 'password = ?';
                     $args[]   = password_hash($password, PASSWORD_DEFAULT);
                 }
@@ -458,7 +583,7 @@ try {
                     notify_push($id, '账号已恢复', "你的账号已由管理员解除封禁, 现在可以正常登录使用了。", 'admin');
                 }
             } else {
-                if (strlen($password) < 6) json_error('密码至少 6 位');
+                if (strlen($password) < max(6, cfg_int('register.password_min', 6))) json_error('密码至少 ' . max(6, cfg_int('register.password_min', 6)) . ' 位');
                 $emailVal = $email === '' ? null : $email;
                 // 后台新建用户时填了 QQ 邮箱: 自动给一个 QQ 头像
                 $qqAvatarNew = qq_avatar_from_email($email);
@@ -497,7 +622,7 @@ try {
         // ============ 邮箱验证 (已登录用户给自己邮箱验证) ============
         case 'email_verify_send':
             $me = current_user_or_401();
-            if (!captcha_check((string)param('captcha_token', ''), (string)param('captcha_code', ''))) {
+            if (captcha_required() && !captcha_check((string)param('captcha_token', ''), (string)param('captcha_code', ''))) {
                 json_error('图形验证码错误或已过期');
             }
             $email = trim((string)param('email', ''));
@@ -509,13 +634,17 @@ try {
             $st = db()->prepare("SELECT created_at FROM email_codes WHERE email = ? AND purpose = 'verify' ORDER BY id DESC LIMIT 1");
             $st->execute([$email]);
             $last = $st->fetchColumn();
-            if ($last && time() - strtotime($last) < 60) json_error('发送太频繁, 请 60 秒后再试');
+            $cdSeconds = cfg_int('security.send_code_interval', 60);
+            if ($cdSeconds > 0 && $last && time() - strtotime($last) < $cdSeconds) {
+                json_error('发送太频繁, 请 ' . $cdSeconds . ' 秒后再试');
+            }
             $ip = client_ip();
+            $ipHourly = cfg_int('security.send_code_ip_hourly', 20);
             $st = db()->prepare('SELECT COUNT(*) FROM email_codes WHERE ip = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)');
             $st->execute([$ip]);
-            if ((int)$st->fetchColumn() >= 20) json_error('操作过于频繁, 请稍后再试');
+            if ($ipHourly > 0 && (int)$st->fetchColumn() >= $ipHourly) json_error('操作过于频繁, 请稍后再试');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))')
+            db()->prepare('INSERT INTO email_codes (email, code, purpose, ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ' . max(1, min(60, cfg_int('security.email_code_ttl_minutes', 5))) . ' MINUTE))')
                 ->execute([$email, $code, 'verify', $ip]);
             if (!Mailer::sendCode($email, $code, 'verify')) {
                 error_log('[email_verify_send] 邮件发送失败: ' . $email);
@@ -870,14 +999,14 @@ try {
             $video = trim((string)param('video', ''));
             if ($video !== '' && strpos($video, S3_PUBLIC_URL . '/chat/') !== 0) json_error('视频地址不合法');
             // 视频消息功能关闭时不能再发出视频消息 (契约 Wave 2: 未开启一律中文报错)
-            if ($video !== '' && (int)video_config()['enabled'] !== 1) json_error('视频消息功能未开启');
+            if ($video !== '' && ((int)video_config()['enabled'] !== 1 || !cfg_bool('feature.video_enabled', true))) json_error('视频消息功能未开启');
             list($vidW, $vidH, $vidDur, $vidSize) = video_meta_params();
             if ($video !== '' && !db_has_column('social_pm_messages', 'video')) {
                 json_error('服务端未完成视频迁移, 请联系管理员');
             }
             $msgType = $video !== '' ? 'video' : '';
             if ($content === '' && $image === '' && $video === '') json_error('消息内容不能为空');
-            if (mb_strlen($content) > 500) json_error('消息不能超过 500 个字');
+            if (mb_strlen($content) > max(1, cfg_int('content.chat_max_length', 500))) json_error('消息不能超过 ' . max(1, cfg_int('content.chat_max_length', 500)) . ' 个字');
             $cid = pm_conv_id($meId, $toId, true);
             if ($cid <= 0) json_error('会话创建失败, 请稍后重试');
             $st = db()->prepare('SELECT created_at FROM social_pm_messages WHERE from_user = ? ORDER BY id DESC LIMIT 1');
@@ -1113,7 +1242,8 @@ try {
             if ((int)$me['is_active'] !== 1) json_error('你已被封禁', 403);
             if (empty($_FILES['file'])) json_error('未收到文件');
             $file = $_FILES['file'];
-            if ((int)($file['size'] ?? 0) > 10 * 1024 * 1024) json_error('图片不能超过 10MB');
+            $imgMaxMb = cfg_int('upload.image_max_mb', 10);
+            if ((int)($file['size'] ?? 0) > $imgMaxMb * 1024 * 1024) json_error('图片不能超过 ' . $imgMaxMb . 'MB');
             $raw = @file_get_contents($file['tmp_name']);
             if ($raw === false || $raw === '') json_error('读取文件失败');
             $info = @getimagesizefromstring($raw);
@@ -1123,7 +1253,7 @@ try {
             if (!isset($mimeMap[$realMime])) json_error('只支持 jpg / png / webp 图片');
             $ext = $mimeMap[$realMime];
             $w = (int)$info[0]; $h = (int)$info[1];
-            $raw = compress_image($raw, $ext, 1600, 82);
+            $raw = compress_image($raw, $ext, max(100, cfg_int('upload.image_max_width', 1600)), max(1, min(100, cfg_int('upload.image_quality', 82))));
             $mime = $ext === 'jpg' ? 'image/jpeg' : ($ext === 'png' ? 'image/png' : 'image/webp');
             $key = s3_key('chat', $ext);
             if (!s3_upload_bytes($raw, $key, $mime)) json_error('上传失败, 请稍后重试');
@@ -1140,7 +1270,7 @@ try {
             $me = current_user_or_401();
             if ((int)$me['is_active'] !== 1) json_error('你已被封禁', 403);
             $vcfg = video_config();
-            if ((int)$vcfg['enabled'] !== 1) json_error('视频消息功能未开启');
+            if ((int)$vcfg['enabled'] !== 1 || !cfg_bool('feature.video_enabled', true)) json_error('视频消息功能未开启');
             if (empty($_FILES['file'])) {
                 // 请求体超过 post_max_size 时 PHP 连 $_FILES 都不会建, 这里给一句能看懂的话
                 $clen = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
@@ -1225,14 +1355,14 @@ try {
             $video = trim((string)param('video', ''));
             if ($video !== '' && strpos($video, S3_PUBLIC_URL . '/chat/') !== 0) json_error('视频地址不合法');
             // 视频消息功能关闭时不能再发出视频消息 (契约 Wave 2: 未开启一律中文报错)
-            if ($video !== '' && (int)video_config()['enabled'] !== 1) json_error('视频消息功能未开启');
+            if ($video !== '' && ((int)video_config()['enabled'] !== 1 || !cfg_bool('feature.video_enabled', true))) json_error('视频消息功能未开启');
             list($vidW, $vidH, $vidDur, $vidSize) = video_meta_params();
             if ($video !== '' && !db_has_column('social_messages', 'video')) {
                 json_error('服务端未完成视频迁移, 请联系管理员');
             }
             $msgType = $video !== '' ? 'video' : '';
             if ($content === '' && $image === '' && $video === '') json_error('消息内容不能为空');
-            if (mb_strlen($content) > 500) json_error('消息不能超过 500 个字');
+            if (mb_strlen($content) > max(1, cfg_int('content.chat_max_length', 500))) json_error('消息不能超过 ' . max(1, cfg_int('content.chat_max_length', 500)) . ' 个字');
             // 图片/视频消息在通知里统一显示 [图片] / [视频]
             $notifyText = $content !== '' ? mb_substr($content, 0, 80) : ($video !== '' ? '[视频]' : '[图片]');
             $st = db()->prepare('SELECT created_at FROM social_messages WHERE user_id = ? AND group_id = ? ORDER BY id DESC LIMIT 1');
@@ -1277,15 +1407,21 @@ try {
                 . implode(', ', array_fill(0, count($scols), '?')) . ')')->execute($svals);
             $mid = (int)db()->lastInsertId();
             if ($atAll) {
-                $st = db()->prepare('SELECT id FROM users WHERE is_active = 1 AND id <> ?');
-                $st->execute([(int)$me['id']]);
+                // P0: 只提醒群成员 (原先发给全站 active 用户 = 把群名/内容推给非成员)
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id <> ?');
+                $st->execute([$gid, (int)$me['id']]);
                 foreach ($st->fetchAll() as $t) {
                     notify_push((int)$t['id'], '「' . $g['name'] . '」有人 @了所有人', $notifyText, 'social');
                 }
             } elseif ($at) {
                 $in = implode(',', array_fill(0, count($at), '?'));
-                $st = db()->prepare('SELECT id FROM users WHERE id IN (' . $in . ') AND is_active = 1');
-                $st->execute($at);
+                // P0: @ 的对象必须是群成员, 否则等于把消息内容推给非成员
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id IN (' . $in . ')');
+                $st->execute(array_merge([$gid], $at));
                 foreach ($st->fetchAll() as $t) {
                     // link 里带上群 id 与消息 id, 客户端点通知能直接跳进群并定位到这条消息
                     notify_push((int)$t['id'], '有人在「' . $g['name'] . '」@了你', $notifyText, 'social', 'msg:' . $gid . ':' . $mid);
@@ -1300,8 +1436,11 @@ try {
                 $mutedIds = mute_user_ids($gid);
                 $senderName = (string)(($me['nickname'] ?? '') !== '' ? $me['nickname'] : ($me['username'] ?? ''));
                 $brief = $content !== '' ? mb_substr($content, 0, 60) : ($video !== '' ? '[视频]' : '[图片]');
-                $st = db()->prepare('SELECT id FROM users WHERE is_active = 1 AND id <> ?');
-                $st->execute([(int)$me['id']]);
+                // P0: 普通新消息提醒也只发群成员 (原先发给全站 active 用户)
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id <> ?');
+                $st->execute([$gid, (int)$me['id']]);
                 foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
                     $uid = (int)$uid;
                     if (isset($atSet[$uid])) continue;
@@ -1341,12 +1480,14 @@ try {
             $gid = (int)param('group_id', 0);
             $g = social_group_or_404($gid, true);
             $notice = trim((string)param('notice', ''));
-            if (mb_strlen($notice) > 500) json_error('公告不能超过 500 个字');
+            if (mb_strlen($notice) > max(1, cfg_int('content.group_notice_max', 500))) json_error('公告不能超过 ' . max(1, cfg_int('content.group_notice_max', 500)) . ' 个字');
             db()->prepare('UPDATE social_groups SET notice = ? WHERE id = ?')->execute([$notice, $gid]);
-            // 公告是重要信息, 开了免打扰也提醒 (和 QQ 一样)
+            // 公告是重要信息, 开了免打扰也提醒 (和 QQ 一样); P0: 只提醒群成员
             if ($notice !== '') {
-                $st = db()->prepare('SELECT id FROM users WHERE is_active = 1 AND id <> ?');
-                $st->execute([(int)current_user()['id']]);
+                $st = db()->prepare('SELECT u.id FROM users u
+                                       JOIN social_group_members gm ON gm.user_id = u.id
+                                      WHERE gm.group_id = ? AND u.is_active = 1 AND u.id <> ?');
+                $st->execute([$gid, (int)current_user()['id']]);
                 foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
                     notify_merge((int)$uid, '「' . $g['name'] . '」群公告更新', mb_substr($notice, 0, 80), 'social', 'notice:' . $gid);
                 }
@@ -1611,7 +1752,7 @@ try {
                 'cooldown_seconds' => (int)$cfg['cooldown_seconds'],
                 'cooldown_left'  => lottery_cooldown_left($me),
                 'show_prizes'    => (int)$cfg['show_prizes'],
-                'show_stock'     => (int)$cfg['show_stock'],
+                'show_stock'     => cfg_bool('lottery.show_stock', false) ? 1 : 0,
                 'daily_total_limit' => (int)$cfg['daily_total_limit'],
                 'daily_total_left'  => lottery_daily_total_left($cfg),
                 'success_text'   => (string)$cfg['success_text'],
@@ -1760,10 +1901,11 @@ try {
                 if ($oldN0) $name = (string)($oldN0['name'] ?? '');
             }
             if ($name === '') json_error('群组名称不能为空');
-            if (mb_strlen($name) > 20) json_error('群组名称不能超过 20 个字');
+            if (mb_strlen($name) > max(1, cfg_int('content.group_name_max', 20))) json_error('群组名称不能超过 ' . max(1, cfg_int('content.group_name_max', 20)) . ' 个字');
             $icon = trim((string)param('icon', ''));
             // 群组头像上传: 表单带 icon_file 文件时优先, 压缩到 256 宽后传对象存储
             if (isset($_FILES['icon_file']) && is_array($_FILES['icon_file']) && (int)($_FILES['icon_file']['error'] ?? 4) === 0) {
+                s3_require_config();
                 $rawIcon = @file_get_contents((string)($_FILES['icon_file']['tmp_name'] ?? ''));
                 if ($rawIcon === false || $rawIcon === '') json_error('头像文件读取失败, 请重试');
                 $infoIcon = @getimagesizefromstring($rawIcon);
@@ -1778,7 +1920,7 @@ try {
                 $icon = S3_PUBLIC_URL . '/' . $keyIcon;
             }
             $desc = trim((string)param('description', ''));
-            if (mb_strlen($desc) > 100) json_error('简介不能超过 100 个字');
+            if (mb_strlen($desc) > max(1, cfg_int('content.group_desc_max', 100))) json_error('简介不能超过 ' . max(1, cfg_int('content.group_desc_max', 100)) . ' 个字');
             $sort = (int)param('sort_order', 0);
             $active = (int)param('is_active', 1) === 1 ? 1 : 0;
             // 全体禁言: 仅当调用方显式提交 all_muted 时才写库 (一键启用/停用不会误清)
@@ -2780,6 +2922,9 @@ try {
             $stmt->execute([$id]);
             $link = $stmt->fetch();
             if (!$link) json_error('链接不存在');
+            if (cfg_bool('feature.download_requires_login', false) && !current_user()) {
+                json_error('请先登录后再下载', 401);
+            }
             // 记录点击
             db()->prepare('INSERT INTO clicks (link_id, ip, user_agent, referer) VALUES (?, ?, ?, ?)')
                 ->execute([$id, client_ip(), substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255), substr($_SERVER['HTTP_REFERER'] ?? '', 0, 255)]);
@@ -2799,13 +2944,14 @@ try {
             $isApk = param('type', '') === 'apk';
             $allowed = $isApk ? ['apk'] : ['jpg', 'jpeg', 'png', 'gif', 'webp'];
             if (!in_array($ext, $allowed)) json_error('不支持的文件类型: ' . $ext);
-            $maxSize = $isApk ? 200 * 1024 * 1024 : 10 * 1024 * 1024;
-            if ($file['size'] > $maxSize) json_error('文件不能超过 ' . ($isApk ? '200MB' : '10MB'));
+            $maxMb = cfg_int($isApk ? 'upload.apk_max_mb' : 'upload.image_max_mb', $isApk ? 200 : 10);
+            $maxSize = $maxMb * 1024 * 1024;
+            if ($file['size'] > $maxSize) json_error('文件不能超过 ' . $maxMb . 'MB');
             $raw = file_get_contents($file['tmp_name']);
             if ($raw === false) json_error('读取文件失败');
             // 图片自动压缩 (压到 1600px 宽内, JPEG/WebP 质量 80) — 不占服务器磁盘
             if (!$isApk && in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-                $raw = compress_image($raw, $ext, 1600, 80);
+                $raw = compress_image($raw, $ext, max(100, cfg_int('upload.image_max_width', 1600)), max(1, min(100, cfg_int('upload.image_quality', 82))));
             }
             // 上传到雨云 S3 (不落服务器磁盘, 不耗服务器存储)
             $key = s3_key($isApk ? 'files' : 'images', $ext);
@@ -2893,7 +3039,8 @@ try {
             $file = $_FILES['file'];
             if ($file['error'] !== UPLOAD_ERR_OK) json_error('上传错误: ' . $file['error']);
             $size = $file['size'];
-            if ($size <= 0 || $size > 200 * 1024 * 1024) json_error('文件大小无效 (最大 200MB)');
+            $apkMaxMb = cfg_int('upload.apk_max_mb', 200);
+            if ($size <= 0 || $size > $apkMaxMb * 1024 * 1024) json_error('文件大小无效 (最大 ' . $apkMaxMb . 'MB)');
             $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
             if ($ext !== 'apk') json_error('仅支持 .apk 文件');
             // 上传到雨云 S3 (大文件流式, 不占服务器磁盘)
@@ -2946,6 +3093,13 @@ try {
             $update_log = param('update_log', '');
             $update_mode = param('update_mode', 'internal'); // internal=内置浏览器, external=外置浏览器
             $force_update = (int)param('force_update', 0); // 1=强制更新
+            $apks = has_param('apks') ? normalize_apks(param('apks')) : null;
+            // 旧客户端只认 url: 没填 url 时用 arm64 包兜底, 覆盖绝大多数设备。
+            if ($url === '' && $apks !== null) {
+                foreach ($apks as $apk) {
+                    if ($apk['abi'] === 'arm64-v8a') { $url = $apk['url']; break; }
+                }
+            }
             // APK 大小: 未填时自动获取 (本地旧路径或 S3 URL)
             $size_mb = (float)param('size_mb', 0);
             if ($size_mb <= 0 && $url) {
@@ -2972,7 +3126,7 @@ try {
             $release_date = param('release_date', date('Y-m-d'));
             if (!$release_date) $release_date = date('Y-m-d');
             if (!$version) json_error('版本号不能为空');
-            $cfg = json_encode([
+            $cfgArr = [
                 'version' => $version,
                 'url' => $url,
                 'update_log' => $update_log,
@@ -2980,7 +3134,9 @@ try {
                 'force_update' => $force_update,
                 'size_mb' => $size_mb,
                 'release_date' => $release_date,
-            ], JSON_UNESCAPED_UNICODE);
+            ];
+            if ($apks !== null) $cfgArr['apks'] = $apks;
+            $cfg = json_encode($cfgArr, JSON_UNESCAPED_UNICODE);
             db()->prepare("INSERT INTO settings (`key`, `value`) VALUES ('latest_version', ?)
                            ON DUPLICATE KEY UPDATE `value` = ?")->execute([$cfg, $cfg]);
             json_out(null);
@@ -3029,6 +3185,7 @@ try {
             $url = '';
             $update_log = '';
             $update_mode = 'internal';
+            $apks = null;
             $row = db()->query("SELECT * FROM settings WHERE `key` = 'latest_version'")->fetch(PDO::FETCH_ASSOC);
             if ($row) {
                 $cfg = json_decode($row['value'], true);
@@ -3039,8 +3196,12 @@ try {
                 $force_update = (int)($cfg['force_update'] ?? 0);
                 $size_mb = (float)($cfg['size_mb'] ?? 0);
                 $release_date = $cfg['release_date'] ?? '';
+                // 只有 admin 明确写入非空 apks 时才透出; 空数组与缺失都省略。
+                if (isset($cfg['apks']) && is_array($cfg['apks']) && $cfg['apks']) {
+                    $apks = $cfg['apks'];
+                }
             }
-            json_out([
+            $out = [
                 'version' => $version,
                 'url' => $url,
                 'update_log' => $update_log,
@@ -3048,7 +3209,9 @@ try {
                 'force_update' => $force_update,
                 'size_mb' => $size_mb,
                 'release_date' => $release_date,
-            ]);
+            ];
+            if ($apks !== null) $out['apks'] = $apks;
+            json_out($out);
 
         // ============ 投稿名单 (公开: 只返回头像/昵称/说明, 绝不暴露 QQ 号) ============
         case 'contributors':
@@ -3231,6 +3394,143 @@ try {
             db()->prepare("UPDATE harm_reports SET status = ? WHERE id = ?")
                 ->execute([(int)param('status', 0) === 1 ? 1 : 0, (int)param('id', 0)]);
             json_out(null);
+
+        // ============ 软件评论: 公开列表 + 登录发表/删除 + 后台审核 ============
+        case 'comments':
+            if (!cfg_bool('feature.comments_enabled', true)) json_error('评论已关闭', 403);
+            // 评论列表 (无需登录; 登录时附带自己对该软件的评论, 供前端显示「编辑」)
+            $appId = (int)param('app_id', 0);
+            if ($appId <= 0) json_error('参数错误');
+            $page = max(1, (int)param('page', 1));
+            $size = min(50, max(1, (int)param('page_size', 20)));
+            $commentItem = function (array $r): array {
+                return [
+                    'id'         => (int)$r['id'],
+                    'user_id'    => (int)$r['user_id'],
+                    'nickname'   => (string)$r['nickname'],
+                    'avatar'     => (string)$r['avatar'],
+                    'rating'     => $r['rating'] === null ? null : (int)$r['rating'],
+                    'content'    => (string)$r['content'],
+                    'created_at' => (string)$r['created_at'],
+                ];
+            };
+            $commentSelect = "SELECT c.id, c.user_id,
+                                     COALESCE(NULLIF(u.nickname, ''), u.username, '') AS nickname,
+                                     COALESCE(u.avatar, '') AS avatar,
+                                     c.rating, c.content, c.created_at
+                              FROM app_comments c LEFT JOIN users u ON u.id = c.user_id";
+            $st = db()->prepare('SELECT COUNT(*) FROM app_comments WHERE app_id = ? AND is_deleted = 0');
+            $st->execute([$appId]);
+            $total = (int)$st->fetchColumn();
+            $st = db()->prepare($commentSelect . ' WHERE c.app_id = ? AND c.is_deleted = 0
+                                 ORDER BY c.id DESC LIMIT ' . (($page - 1) * $size) . ', ' . $size);
+            $st->execute([$appId]);
+            $list = array_map($commentItem, $st->fetchAll());
+            $st = db()->prepare('SELECT COALESCE(ROUND(AVG(rating), 1), 0) FROM app_comments
+                                 WHERE app_id = ? AND is_deleted = 0 AND rating IS NOT NULL');
+            $st->execute([$appId]);
+            $avgRating = (float)$st->fetchColumn();
+            $mine = null;
+            $me = current_user();
+            if ($me) {
+                $st = db()->prepare($commentSelect . ' WHERE c.app_id = ? AND c.user_id = ? AND c.is_deleted = 0
+                                     ORDER BY c.id DESC LIMIT 1');
+                $st->execute([$appId, (int)$me['id']]);
+                if ($row = $st->fetch()) $mine = $commentItem($row);
+            }
+            json_out(['list' => $list, 'total' => $total, 'avg_rating' => $avgRating, 'my_comment' => $mine]);
+
+        case 'comment_add':
+            if (!cfg_bool('feature.comments_enabled', true)) json_error('评论已关闭', 403);
+            // 发表/更新自己的评论: 同一用户同一软件只保留一条 (UPSERT)
+            $me = current_user_or_401();
+            $appId = (int)param('app_id', 0);
+            if ($appId <= 0) json_error('参数错误');
+            $st = db()->prepare('SELECT 1 FROM apps WHERE id = ?');
+            $st->execute([$appId]);
+            if (!$st->fetch()) json_error('软件不存在');
+            $content = trim((string)param('content', ''));
+            if ($content === '') json_error('评论内容不能为空');
+            if (mb_strlen($content) > max(1, cfg_int('content.comment_max_length', 1000))) json_error('评论内容不能超过 ' . max(1, cfg_int('content.comment_max_length', 1000)) . ' 字');
+            // 评分可选; 传了就必须是 1-5
+            $rating = null;
+            if (has_param('rating') && param('rating') !== '' && param('rating') !== null) {
+                $rating = (int)param('rating', 0);
+                if ($rating < 1 || $rating > 5) json_error('评分必须是 1-5');
+            }
+            // 同一用户 60 秒内只能提交一次 (编辑也算); created_at 记录最后一次提交时间
+            $st = db()->prepare('SELECT 1 FROM app_comments
+                                 WHERE user_id = ? AND created_at > (NOW() - INTERVAL 60 SECOND) LIMIT 1');
+            $st->execute([(int)$me['id']]);
+            if ($st->fetch()) json_error('提交太频繁，请稍后再试', 429);
+            db()->prepare('INSERT INTO app_comments (app_id, user_id, rating, content, created_at)
+                           VALUES (?, ?, ?, ?, NOW())
+                           ON DUPLICATE KEY UPDATE rating = VALUES(rating), content = VALUES(content),
+                                                   is_deleted = 0, created_at = NOW(),
+                                                   id = LAST_INSERT_ID(id)')
+                ->execute([$appId, (int)$me['id'], $rating, $content]);
+            json_out(['id' => (int)db()->lastInsertId()]);
+
+        case 'comment_delete':
+            if (!cfg_bool('feature.comments_enabled', true)) json_error('评论已关闭', 403);
+            // 删除评论: 本人或管理员; 软删除
+            $me = current_user_or_401();
+            $id = (int)param('id', 0);
+            if ($id <= 0) json_error('参数错误');
+            $st = db()->prepare('SELECT user_id FROM app_comments WHERE id = ?');
+            $st->execute([$id]);
+            $row = $st->fetch();
+            if (!$row) json_error('评论不存在');
+            if ((int)$row['user_id'] !== (int)$me['id'] && ($me['role'] ?? '') !== 'admin') {
+                json_error('没有权限删除该评论', 403);
+            }
+            db()->prepare('UPDATE app_comments SET is_deleted = 1 WHERE id = ?')->execute([$id]);
+            json_out(null);
+
+        case 'comment_admin_list':
+            // 评论审核列表 (管理端; 含已删除, 支持 app_id / keyword 筛选)
+            require_admin();
+            $appId = (int)param('app_id', 0);
+            $keyword = trim((string)param('keyword', ''));
+            $page = max(1, (int)param('page', 1));
+            $size = min(100, max(1, (int)param('page_size', 20)));
+            $where = [];
+            $args = [];
+            if ($appId > 0) {
+                $where[] = 'c.app_id = ?';
+                $args[] = $appId;
+            }
+            if ($keyword !== '') {
+                $where[] = '(c.content LIKE ? OR u.nickname LIKE ? OR u.username LIKE ?)';
+                $like = '%' . $keyword . '%';
+                array_push($args, $like, $like, $like);
+            }
+            $wsql = $where ? (' WHERE ' . implode(' AND ', $where)) : '';
+            $st = db()->prepare('SELECT COUNT(*) FROM app_comments c LEFT JOIN users u ON u.id = c.user_id' . $wsql);
+            $st->execute($args);
+            $total = (int)$st->fetchColumn();
+            $st = db()->prepare("SELECT c.id, c.app_id, COALESCE(a.name, '') AS app_name, c.user_id,
+                                        COALESCE(NULLIF(u.nickname, ''), u.username, '') AS nickname,
+                                        c.rating, c.content, c.created_at, c.is_deleted
+                                 FROM app_comments c
+                                 LEFT JOIN users u ON u.id = c.user_id
+                                 LEFT JOIN apps a ON a.id = c.app_id" . $wsql .
+                                ' ORDER BY c.id DESC LIMIT ' . (($page - 1) * $size) . ', ' . $size);
+            $st->execute($args);
+            $list = array_map(function (array $r): array {
+                return [
+                    'id'         => (int)$r['id'],
+                    'app_id'     => (int)$r['app_id'],
+                    'app_name'   => (string)$r['app_name'],
+                    'user_id'    => (int)$r['user_id'],
+                    'nickname'   => (string)$r['nickname'],
+                    'rating'     => $r['rating'] === null ? null : (int)$r['rating'],
+                    'content'    => (string)$r['content'],
+                    'created_at' => (string)$r['created_at'],
+                    'is_deleted' => (int)$r['is_deleted'],
+                ];
+            }, $st->fetchAll());
+            json_out(['list' => $list, 'total' => $total, 'page' => $page, 'page_size' => $size]);
 
         // ============ UC 网盘: 扫码登录 + 分享解析 ============
         case 'uc_status':
@@ -3522,7 +3822,89 @@ function user_public(array $u): array
         'is_active'      => (int)($u['is_active'] ?? 1),
         'created_at'     => $u['created_at'] ?? '',
         'tags'           => user_tags_arr($u),
+        'points'         => (int)($u['points'] ?? 0),
+        'invite_code'    => (string)($u['invite_code'] ?? ''),
+        'lottery_quota'  => (int)($u['lottery_quota'] ?? -1),
     ];
+}
+
+/** 8 位大写字母数字邀请码，避开容易混淆的 0/O/1/I */
+function invite_code_new(): string
+{
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for ($attempt = 0; $attempt < 30; $attempt++) {
+        $code = '';
+        for ($i = 0; $i < 8; $i++) {
+            $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $st = db()->prepare('SELECT id FROM users WHERE invite_code = ?');
+        $st->execute([$code]);
+        if (!$st->fetch()) return $code;
+    }
+    return strtoupper(bin2hex(random_bytes(4)));
+}
+
+/** 邀请防刷检查，返回错误文案或 null */
+function invite_limit_error(int $inviterId, string $ip): ?string
+{
+    $ipLimit = max(0, (int)setting_get('points.invite_ip_limit', '5'));
+    if ($ipLimit > 0) {
+        $st = db()->prepare('SELECT COUNT(*) FROM invites WHERE ip = ? AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)');
+        $st->execute([$ip]);
+        if ((int)$st->fetchColumn() >= $ipLimit) return '绑定太频繁，请稍后再试';
+    }
+
+    $dailyCap = max(0, (int)setting_get('points.invite_daily_cap', '20'));
+    if ($dailyCap > 0) {
+        $st = db()->prepare('SELECT COUNT(*) FROM invites WHERE inviter_id = ? AND created_at >= CURDATE()');
+        $st->execute([$inviterId]);
+        if ((int)$st->fetchColumn() >= $dailyCap) return '该邀请码今天已达邀请上限';
+    }
+
+    return null;
+}
+
+/** 注册时绑定邀请码并给双方加积分（调用方已校验 limits） */
+function invite_apply(int $inviterId, int $inviteeId, string $code, string $ip): void
+{
+    $inviterPoints = max(0, (int)setting_get('points.invite_inviter', '50'));
+    $inviteePoints = max(0, (int)setting_get('points.invite_invitee', '30'));
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT * FROM users WHERE id IN (?, ?) FOR UPDATE');
+        $st->execute([$inviterId, $inviteeId]);
+        $users = [];
+        foreach ($st->fetchAll() as $row) $users[(int)$row['id']] = $row;
+        if (!isset($users[$inviterId], $users[$inviteeId])) {
+            $pdo->rollBack();
+            return;
+        }
+
+        $pdo->prepare('INSERT INTO invites (inviter_id, invitee_id, code, inviter_points, invitee_points, ip, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, NOW())')
+            ->execute([$inviterId, $inviteeId, $code, $inviterPoints, $inviteePoints, $ip]);
+        $inviteId = (int)$pdo->lastInsertId();
+
+        $pdo->prepare('UPDATE users SET points = points + ? WHERE id = ?')->execute([$inviterPoints, $inviterId]);
+        $pdo->prepare('UPDATE users SET points = points + ? WHERE id = ?')->execute([$inviteePoints, $inviteeId]);
+
+        $inviterBalance = (int)$users[$inviterId]['points'] + $inviterPoints;
+        $inviteeBalance = (int)$users[$inviteeId]['points'] + $inviteePoints;
+        $inviterName = (string)($users[$inviterId]['nickname'] ?: $users[$inviterId]['username']);
+        $inviteeName = (string)($users[$inviteeId]['nickname'] ?: $users[$inviteeId]['username']);
+
+        $log = $pdo->prepare('INSERT INTO points_log (user_id, amount, balance_after, type, ref_id, note, created_at)
+                              VALUES (?, ?, ?, ?, ?, ?, NOW())');
+        $log->execute([$inviterId, $inviterPoints, $inviterBalance, 'invite', $inviteId, '邀请好友 ' . $inviteeName]);
+        $log->execute([$inviteeId, $inviteePoints, $inviteeBalance, 'invite', $inviteId, '接受邀请 ' . $inviterName]);
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[invite_apply] ' . $e->getMessage());
+    }
 }
 
 
@@ -3553,7 +3935,7 @@ function captcha_generate(): array
     }
     $token = bin2hex(random_bytes(16));
     try {
-        db()->prepare('INSERT INTO captcha_codes (token, code, ip, used, expires_at) VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 180 SECOND))')
+        db()->prepare('INSERT INTO captcha_codes (token, code, ip, used, expires_at) VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL ' . max(30, min(1800, cfg_int('security.captcha_ttl_seconds', 180))) . ' SECOND))')
             ->execute([$token, $code, client_ip()]);
         db()->exec('DELETE FROM captcha_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)');
     } catch (Exception $e) {
@@ -3781,7 +4163,21 @@ function social_msg_public(array $m): array
  */
 function sse_run(array $me, int $pmCur, int $grpCur): void
 {
+    // 过渡实现，WS 接管后整体删除 (P0 只修成员校验, 不做其它改造)
     $meId = (int)$me['id'];
+    // P0: 群消息只推给群成员, 管理员例外 (与「管理员可读任意群 / 可在任意群发言」的既有权限一致)。
+    // 成员群在连接建立时一次查库缓存, 25 秒连接内不再重复查 (加群/退群最多延迟到下一条连接)。
+    $isAdmin = ($me['role'] ?? '') === 'admin';
+    $myGroupIds = [];
+    if (!$isAdmin) {
+        try {
+            $st = db()->prepare('SELECT group_id FROM social_group_members WHERE user_id = ?');
+            $st->execute([$meId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $gid) { $myGroupIds[(int)$gid] = true; }
+        } catch (Exception $e) {
+            // 迁移未跑时一律不推群消息: 宁可少推, 也不能把群消息推给非成员
+        }
+    }
 
     // 游标 <=0 => 「从现在开始」: 建立连接时初始化为当前 MAX(id), 绝不重放历史 (契约 A1)
     if ($pmCur <= 0) {
@@ -3860,17 +4256,28 @@ function sse_run(array $me, int $pmCur, int $grpCur): void
             ]);
         }
 
-        // ---- 群消息: 我以外的人发的、未撤回的 (契约 A4) ----
+        // ---- 群消息: 只推我所在群的、我以外的人发的、未撤回的 (契约 A4) ----
         $vselGrp = db_has_column('social_messages', 'video')
             ? ', m.video, m.video_w, m.video_h, m.video_duration, m.video_size' : '';
+        $grpArgs = [':cur' => $grpCur, ':me' => $meId];
+        $grpFilter = '';
+        if (!$isAdmin) {
+            $ph = [];
+            foreach (array_keys($myGroupIds) as $i => $gid) {
+                $ph[] = ':g' . $i;
+                $grpArgs[':g' . $i] = $gid;
+            }
+            // 不在任何群: 用永假条件跳过, 不额外查成员表
+            $grpFilter = $ph ? ' AND m.group_id IN (' . implode(', ', $ph) . ')' : ' AND 1 = 0';
+        }
         $st = db()->prepare('SELECT m.id, m.group_id, m.user_id, m.content, m.image, m.at_users, m.msg_type' . $vselGrp . ', m.created_at,
                                     u.nickname, g.name AS group_name
                                FROM social_messages m
                                JOIN users u ON u.id = m.user_id
                                LEFT JOIN social_groups g ON g.id = m.group_id
-                              WHERE m.id > :cur AND m.user_id <> :me AND m.is_recalled = 0
+                              WHERE m.id > :cur AND m.user_id <> :me AND m.is_recalled = 0' . $grpFilter . '
                               ORDER BY m.id ASC LIMIT 30');
-        $st->execute([':cur' => $grpCur, ':me' => $meId]);
+        $st->execute($grpArgs);
         foreach ($st->fetchAll() as $r) {
             if ((int)$r['id'] > $grpCur) $grpCur = (int)$r['id'];
             $atMe  = 0;
@@ -3972,7 +4379,7 @@ function user_tags_arr($u): array
     $out = [];
     foreach (explode(',', $raw) as $t) {
         $t = trim($t);
-        if ($t === '' || mb_strlen($t) > 10) continue;
+        if ($t === '' || mb_strlen($t) > max(1, cfg_int('content.tag_max', 10))) continue;
         if (!in_array($t, $out, true)) $out[] = $t;
         if (count($out) >= 5) break;
     }
@@ -3986,7 +4393,7 @@ function user_tags_str(string $raw): string
     $out = [];
     foreach ($parts as $t) {
         $t = trim((string)$t);
-        if ($t === '' || mb_strlen($t) > 10) continue;
+        if ($t === '' || mb_strlen($t) > max(1, cfg_int('content.tag_max', 10))) continue;
         if (!in_array($t, $out, true)) $out[] = $t;
         if (count($out) >= 5) break;
     }
@@ -4129,8 +4536,9 @@ function video_meta_params(): array
     $h = (int)param('video_h', 0);
     $d = (int)param('video_duration', 0);
     $s = (int)param('video_size', 0);
+    $maxDuration = max(1, cfg_int('upload.video_max_duration', 3600));
     if ($w < 0 || $w > 10000 || $h < 0 || $h > 10000) json_error('视频尺寸参数不合法');
-    if ($d < 0 || $d > 3600) json_error('视频时长参数不合法 (最长 60 分钟)');
+    if ($d < 0 || $d > $maxDuration) json_error('视频时长参数不合法 (最长 ' . round($maxDuration / 60) . ' 分钟)');
     if ($s < 0 || $s > 2147483647) json_error('视频大小参数不合法');
     return [$w, $h, $d, $s];
 }
@@ -4381,6 +4789,122 @@ function setting_set(string $key, string $value): void
 {
     db()->prepare('INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)')
         ->execute([$key, $value]);
+}
+
+/** 后台「系统设置」: 每请求只查一次, 键名形如 group.field */
+function site_settings(): array
+{
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $keys = [
+        'register.enabled', 'register.require_email', 'register.require_captcha',
+        'register.invite_policy', 'register.default_role', 'register.username_min', 'register.username_max', 'register.password_min',
+        'security.captcha_enabled', 'security.login_max_attempts', 'security.login_lock_seconds',
+        'security.send_code_interval', 'security.send_code_daily', 'security.send_code_ip_hourly',
+        'security.email_code_ttl_minutes', 'security.captcha_ttl_seconds',
+        'upload.image_max_mb', 'upload.image_max_width', 'upload.image_quality', 'upload.apk_max_mb', 'upload.video_max_duration',
+        'feature.comments_enabled', 'feature.video_enabled', 'feature.download_requires_login',
+        'content.comment_max_length', 'content.chat_max_length', 'content.nickname_max', 'content.bio_max',
+        'content.group_name_max', 'content.group_desc_max', 'content.group_notice_max', 'content.notice_max', 'content.tag_max',
+        'lottery.show_stock',
+        'mail.enabled', 'mail.host', 'mail.port', 'mail.secure', 'mail.username', 'mail.password',
+        'mail.from_address', 'mail.from_name',
+    ];
+    $cache = [];
+    try {
+        $in = implode(',', array_fill(0, count($keys), '?'));
+        $st = db()->prepare("SELECT `key`, `value` FROM settings WHERE `key` IN ($in)");
+        $st->execute($keys);
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as $r) $cache[$r[0]] = (string)$r[1];
+    } catch (Throwable $e) { error_log('[settings] ' . $e->getMessage()); }
+    return $cache;
+}
+
+/** 布尔配置: 缺省时用 $default, 与线上原有行为对齐 */
+function cfg_bool(string $key, bool $default): bool
+{
+    $all = site_settings();
+    if (!array_key_exists($key, $all)) return $default;
+    return !in_array(strtolower(trim($all[$key])), ['0', 'false', 'off', 'no', ''], true);
+}
+
+/** 整数配置: 缺省或空串用 $default, 0 表示「不限制」由调用方判断 */
+function cfg_int(string $key, int $default): int
+{
+    $all = site_settings();
+    if (!isset($all[$key]) || trim($all[$key]) === '') return $default;
+    return max(0, (int)$all[$key]);
+}
+
+/** 图形验证码是否必填: 两个开关任一关闭即不强制 */
+function captcha_required(): bool
+{
+    return cfg_bool('security.captcha_enabled', true) && cfg_bool('register.require_captcha', true);
+}
+
+/** 登录失败锁定的记录键: 同一 IP + 账号一组, 不随大小写区分 */
+function login_guard_ident(string $username): string
+{
+    return sha1(client_ip() . '|' . strtolower($username));
+}
+
+/** 仅在开启锁定时才建表, 不依赖迁移/Redis */
+function login_guard_ready(): void
+{
+    static $ready = null;
+    if ($ready !== null) return;
+    $ready = false;
+    try {
+        db()->exec("CREATE TABLE IF NOT EXISTS login_attempts (
+            ident CHAR(40) NOT NULL PRIMARY KEY,
+            attempts INT NOT NULL DEFAULT 0,
+            locked_until DATETIME NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $ready = true;
+    } catch (Throwable $e) { error_log('[login_guard] ' . $e->getMessage()); }
+}
+
+function login_guard_check(string $username): void
+{
+    login_guard_ready();
+    try {
+        $st = db()->prepare('SELECT locked_until FROM login_attempts WHERE ident = ?');
+        $st->execute([login_guard_ident($username)]);
+        $until = (string)($st->fetchColumn() ?: '');
+        if ($until !== '' && strtotime($until) > time()) {
+            json_error('尝试次数过多, 请 ' . (int)ceil((strtotime($until) - time()) / 60) . ' 分钟后再试', 429);
+        }
+    } catch (Throwable $e) { error_log('[login_guard] ' . $e->getMessage()); }
+}
+
+function login_guard_fail(string $username, int $max): void
+{
+    login_guard_ready();
+    $ident = login_guard_ident($username);
+    $lockSeconds = cfg_int('security.login_lock_seconds', 0);
+    try {
+        $st = db()->prepare('SELECT attempts FROM login_attempts WHERE ident = ?');
+        $st->execute([$ident]);
+        $attempts = (int)($st->fetchColumn() ?: 0) + 1;
+        if ($lockSeconds > 0 && $attempts >= $max) {
+            db()->prepare('INSERT INTO login_attempts (ident, attempts, locked_until) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ' . $lockSeconds . ' SECOND))
+                           ON DUPLICATE KEY UPDATE attempts = VALUES(attempts), locked_until = VALUES(locked_until)')
+                ->execute([$ident, $attempts]);
+            json_error('尝试次数过多, 请 ' . (int)ceil($lockSeconds / 60) . ' 分钟后再试', 429);
+        }
+        db()->prepare('INSERT INTO login_attempts (ident, attempts) VALUES (?, ?)
+                       ON DUPLICATE KEY UPDATE attempts = VALUES(attempts)')->execute([$ident, $attempts]);
+        db()->prepare('DELETE FROM login_attempts WHERE updated_at < DATE_SUB(NOW(), INTERVAL 1 DAY)')->execute();
+    } catch (Throwable $e) { error_log('[login_guard] ' . $e->getMessage()); }
+}
+
+function login_guard_clear(string $username): void
+{
+    login_guard_ready();
+    try {
+        db()->prepare('DELETE FROM login_attempts WHERE ident = ?')->execute([login_guard_ident($username)]);
+    } catch (Throwable $e) { error_log('[login_guard] ' . $e->getMessage()); }
 }
 
 function mute_left_text(?array $mute): string {

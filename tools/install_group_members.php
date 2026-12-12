@@ -3,7 +3,11 @@
  * 群成员体系迁移 (幂等, 可重复执行, 结果一致)
  *  1) 建表 social_group_members (群成员)
  *  2) social_messages 加列 msg_type (''/text = 普通消息, system = 系统消息)
- *  3) 回填: 所有现有 users -> 所有现有 social_groups (INSERT IGNORE), 防止老用户被锁在群外
+ *  3) 回填: 仅管理员 (users.role='admin') -> 所有现有群, 角色 owner (INSERT IGNORE, 幂等)
+ *     ⚠ 不再回填普通用户: 普通成员一律走「加入群聊」流程。
+ *     旧版用 CROSS JOIN users 把所有用户塞进所有群, 生产踩过: 成员行变成笛卡尔积,
+ *     越权过滤随之失效 (已人工清理 166 行)。
+ *  3.5) 检测: 成员数接近活跃用户总数的群, 打印 WARNING 与核对 SQL (只提示, 不自动删数据)
  *
  * 用法: cd 站点根目录 && php tools/install_group_members.php
  * 关键: 回填用 INSERT IGNORE + 唯一键 uk_group_user, 跑两次不会重复插, 也不会覆盖已有 role/joined_at
@@ -63,25 +67,41 @@ if (col_exists($db, 'social_messages', 'msg_type')) {
     exit(1);
 }
 
-// ---------- 3. 回填: 所有 users x 所有 social_groups ----------
-$userTotal = (int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn();
-$grpTotal  = (int)$db->query('SELECT COUNT(*) FROM social_groups')->fetchColumn();
-$before    = (int)$db->query('SELECT COUNT(*) FROM social_group_members')->fetchColumn();
-$log[] = '[回填] 现有 users=' . $userTotal . ', social_groups=' . $grpTotal
-       . ', 期望笛卡尔积=' . ($userTotal * $grpTotal) . ', 回填前成员行=' . $before;
+// ---------- 3. 回填: 仅管理员 -> 所有群 (owner) ----------
+// 只回填管理员。普通用户不再建成员行, 由「加入群聊」流程写入, 避免退化成 users x groups 笛卡尔积。
+$adminTotal = (int)$db->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+$grpTotal   = (int)$db->query('SELECT COUNT(*) FROM social_groups')->fetchColumn();
+$before     = (int)$db->query('SELECT COUNT(*) FROM social_group_members')->fetchColumn();
+$log[] = '[回填] 管理员=' . $adminTotal . ', 群=' . $grpTotal . ', 回填前成员行=' . $before;
+$log[] = '[提示] 本脚本不再回填普通成员, 普通用户需自行加入群聊';
 
 $ins = $db->exec("INSERT IGNORE INTO `social_group_members` (`group_id`, `user_id`, `role`, `joined_at`)
-                  SELECT g.`id`, u.`id`, IF(u.`role` = 'admin', 'owner', 'member'), NOW()
-                    FROM `social_groups` g CROSS JOIN `users` u");
+                  SELECT g.`id`, u.`id`, 'owner', NOW()
+                    FROM `social_groups` g JOIN `users` u ON u.`role` = 'admin'");
 $after = (int)$db->query('SELECT COUNT(*) FROM social_group_members')->fetchColumn();
 $log[] = '[回填] 本次新插入 ' . (int)$ins . ' 行, 回填后成员行=' . $after . ' OK';
 
-// 漏网检查: 还有哪个 (群, 用户) 没有成员行
-$missing = (int)$db->query("SELECT COUNT(*) FROM (SELECT g.id AS gid, u.id AS uid FROM social_groups g CROSS JOIN users u) t
+// 校验: 每个 (群, 管理员) 都必须有成员行; 普通用户缺失属正常, 不再检查
+$missing = (int)$db->query("SELECT COUNT(*) FROM (SELECT g.id AS gid, u.id AS uid FROM social_groups g JOIN users u ON u.role = 'admin') t
                              LEFT JOIN social_group_members m ON m.group_id = t.gid AND m.user_id = t.uid
                              WHERE m.id IS NULL")->fetchColumn();
-$log[] = '[校验] 缺失成员行(应为 0): ' . $missing;
+$log[] = '[校验] 管理员成员行缺失(应为 0): ' . $missing;
 if ($missing !== 0) { foreach ($log as $l) echo $l . PHP_EOL; exit(1); }
+
+// ---------- 3.5 检测: 疑似历史全量回填残留 (只报警, 不删数据) ----------
+$activeUsers = (int)$db->query('SELECT COUNT(*) FROM users WHERE is_active = 1')->fetchColumn();
+$threshold   = max(10, (int)ceil($activeUsers * 0.9));
+$st = $db->prepare('SELECT g.id, g.name, COUNT(m.id) AS c
+                      FROM social_groups g LEFT JOIN social_group_members m ON m.group_id = g.id
+                     GROUP BY g.id, g.name HAVING c >= ? ORDER BY c DESC');
+$st->execute([$threshold]);
+foreach ($st->fetchAll() as $r) {
+    $log[] = '[WARNING] 群 #' . $r['id'] . ' ' . $r['name'] . ' 成员数=' . $r['c']
+           . ' 已接近活跃用户总数=' . $activeUsers . ', 疑似历史全量回填残留, 请人工核对';
+    $log[] = '[WARNING] 核对 SQL: SELECT m.user_id, u.username, u.role, m.role, m.joined_at'
+           . ' FROM social_group_members m JOIN users u ON u.id = m.user_id'
+           . ' WHERE m.group_id = ' . (int)$r['id'] . ' ORDER BY m.id;';
+}
 
 // ---------- 4. 结构与统计 ----------
 $log[] = '[统计] 角色分布: ' . json_encode(
